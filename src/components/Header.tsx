@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Download, Undo, Redo, ZoomIn, ZoomOut, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Download, Undo, Redo, Loader2, Moon, Sun } from "lucide-react";
+import Image from "next/image";
 import { useEditor } from "@/contexts/EditorContext";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
@@ -9,6 +10,29 @@ import { saveAs } from "file-saver";
 export default function Header() {
   const { fabricCanvas, excelData, variables, templateImage } = useEditor();
   const [isExporting, setIsExporting] = useState(false);
+  const [theme, setTheme] = useState("light");
+
+  useEffect(() => {
+    // Check initial theme or system preference
+    const isDark = document.documentElement.classList.contains("dark") || 
+                   (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    if (isDark) {
+      document.documentElement.classList.add("dark");
+      setTheme("dark");
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    if (theme === "light") {
+      document.documentElement.classList.add("dark");
+      localStorage.theme = "dark";
+      setTheme("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+      localStorage.theme = "light";
+      setTheme("light");
+    }
+  };
 
   const handleExport = async () => {
     if (!fabricCanvas || !templateImage || excelData.length === 0) {
@@ -85,27 +109,48 @@ export default function Header() {
   };
 
   return (
-    <header className="h-16 border-b bg-white flex items-center justify-between px-6 shrink-0 relative z-10 shadow-sm">
-      <div className="flex items-center gap-2">
-        <div className="w-8 h-8 rounded bg-primary text-primary-foreground flex items-center justify-center font-bold">
-          C
+    <header className="h-20 border-b border-border bg-card text-card-foreground flex items-center justify-between px-6 shrink-0 relative z-10 shadow-sm transition-colors">
+      <div className="flex items-center gap-6">
+        <div className="flex items-center mr-2">
+          <div className="relative h-16 w-56">
+            <Image src="/logo.png" fill alt="CertiGen Logo" priority className="object-contain object-left scale-110 origin-left" />
+          </div>
         </div>
-        <h1 className="text-xl font-bold tracking-tight">CertiGen</h1>
+
+        {/* Undo / Redo */}
+        <div className="flex items-center border border-border rounded-md bg-muted/30 p-1">
+           <button 
+             onClick={useEditor().undo}
+             disabled={!useEditor().canUndo}
+             className="p-1.5 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30" 
+             title="Undo"
+           >
+             <Undo size={16} />
+           </button>
+           <button 
+             onClick={useEditor().redo}
+             disabled={!useEditor().canRedo}
+             className="p-1.5 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30" 
+             title="Redo"
+           >
+             <Redo size={16} />
+           </button>
+        </div>
       </div>
 
       {/* Toolbar / Actions */}
       <div className="flex items-center gap-4">
-        <div className="flex items-center border rounded-md p-1 bg-muted/30">
-          <button className="p-1.5 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors" title="Zoom Out">
-             <ZoomOut size={18} />
-          </button>
-          <span className="text-xs font-medium px-2 text-muted-foreground">Adjust Panel</span>
-          <button className="p-1.5 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors" title="Zoom In">
-            <ZoomIn size={18} />
-          </button>
-        </div>
 
+        {/* Theme Toggle */}
         <button 
+          onClick={toggleTheme}
+          className="p-2 border border-border bg-card rounded-md hover:bg-muted transition-colors shadow-sm"
+          title="Toggle Theme"
+        >
+          {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
+        </button>
+
+        <button  
           onClick={handleExport}
           disabled={isExporting || excelData.length === 0}
           className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-md font-medium text-sm hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"

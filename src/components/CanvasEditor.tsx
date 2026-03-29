@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEditor } from "@/contexts/EditorContext";
+import { Trash2, AlignLeft, AlignCenter, AlignRight } from "lucide-react";
 
 export default function CanvasEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -13,8 +14,12 @@ export default function CanvasEditor() {
     setActiveObject,
     excelData,
     previewRowIndex,
-    variables
+    variables,
+    saveHistory,
+    deleteActiveObject
   } = useEditor();
+  
+  const [contextMenu, setContextMenu] = useState<{ x: number, y: number, visible: boolean, target: any } | null>(null);
 
   // Initialize Fabric Canvas
   useEffect(() => {
@@ -31,6 +36,8 @@ export default function CanvasEditor() {
         width: containerRef.current?.clientWidth || 800,
         height: containerRef.current?.clientHeight || 600,
         preserveObjectStacking: true,
+        fireRightClick: true,
+        stopContextMenu: true,
       });
 
       setFabricCanvas(canvas);
@@ -38,10 +45,32 @@ export default function CanvasEditor() {
       // Event listeners for active object selection
       canvas.on("selection:created", (e: any) => setActiveObject(e.selected?.[0] || null));
       canvas.on("selection:updated", (e: any) => setActiveObject(e.selected?.[0] || null));
-      canvas.on("selection:cleared", () => setActiveObject(null));
+      canvas.on("selection:cleared", () => {
+         setActiveObject(null);
+         setContextMenu(null);
+      });
       canvas.on("object:modified", () => {
-         // trigger render to update state if needed
+         saveHistory();
          canvas.renderAll();
+      });
+      canvas.on("mouse:down", (e: any) => {
+        if (e.e.button === 2 || e.button === 3) { // Right click
+           e.e.preventDefault();
+           if (e.target && (e.target.type === "i-text" || e.target.type === "text" || e.target.type === "IText")) {
+              canvas.setActiveObject(e.target);
+              setActiveObject(e.target);
+              setContextMenu({ 
+                  x: e.e.clientX, 
+                  y: e.e.clientY, 
+                  visible: true, 
+                  target: e.target 
+              });
+           } else {
+              setContextMenu(null);
+           }
+        } else {
+           setContextMenu(null);
+        }
       });
     });
 
@@ -119,8 +148,27 @@ export default function CanvasEditor() {
      fabricCanvas.renderAll();
   }, [previewRowIndex, excelData, fabricCanvas, variables]);
 
+  const updateContextProperty = (key: string, value: any) => {
+    if (!contextMenu?.target || !fabricCanvas) return;
+    contextMenu.target.set(key, value);
+    fabricCanvas.requestRenderAll();
+    saveHistory();
+    setContextMenu({ ...contextMenu }); // trigger re-render
+  };
+
+  const handleContextAlignment = (align: "left" | "center" | "right") => {
+    if (!contextMenu?.target || !fabricCanvas) return;
+    const center = contextMenu.target.getCenterPoint();
+    contextMenu.target.set({ textAlign: align, originX: align });
+    contextMenu.target.setPositionByOrigin(center, "center", "center");
+    contextMenu.target.setCoords();
+    fabricCanvas.requestRenderAll();
+    saveHistory();
+    setContextMenu({ ...contextMenu });
+  };
+
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center p-8 bg-[#F1F5F9]" ref={containerRef}>
+    <div className="w-full h-full flex flex-col items-center justify-center p-8 bg-[#F1F5F9] relative" ref={containerRef}>
       {!templateImage && (
          <div className="text-muted-foreground flex flex-col items-center pointer-events-none">
             <p>Upload a certificate template to start editing.</p>
@@ -129,6 +177,58 @@ export default function CanvasEditor() {
       <div className={`shadow-xl ring-1 ring-border bg-white ${!templateImage ? 'hidden' : ''}`}>
         <canvas ref={canvasRef} />
       </div>
+
+      {/* Context Menu Overlay */}
+      {contextMenu?.visible && (
+        <div 
+          className="fixed z-50 bg-card border border-border rounded-md shadow-xl flex flex-col p-3 min-w-48 text-card-foreground space-y-3"
+          style={{ top: contextMenu.y, left: contextMenu.x }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="space-y-1">
+            <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Font Family</label>
+            <select 
+              className="w-full border border-input rounded p-1.5 text-xs bg-background text-foreground"
+              value={contextMenu.target.fontFamily || "Arial"}
+              onChange={(e) => updateContextProperty("fontFamily", e.target.value)}
+            >
+              <option value="Arial">Arial</option>
+              <option value="Montserrat">Montserrat</option>
+              <option value="Poppins">Poppins</option>
+              <option value="Playfair Display">Playfair Display</option>
+              <option value="Lora">Lora</option>
+              <option value="Cinzel">Cinzel</option>
+              <option value="Great Vibes">Great Vibes</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2 justify-between">
+             <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Size</label>
+             <input 
+               type="number"
+               className="w-16 border border-input rounded p-1 text-xs bg-background text-right"
+               value={contextMenu.target.fontSize || 40}
+               onChange={(e) => updateContextProperty("fontSize", parseInt(e.target.value) || 40)}
+             />
+          </div>
+          
+          <div className="flex border border-border rounded items-center bg-muted/30 overflow-hidden">
+            <button onClick={() => handleContextAlignment("left")} className="flex-1 p-1.5 hover:bg-muted"><AlignLeft size={14} className="mx-auto" /></button>
+            <button onClick={() => handleContextAlignment("center")} className="flex-1 p-1.5 hover:bg-muted border-x border-border"><AlignCenter size={14} className="mx-auto" /></button>
+            <button onClick={() => handleContextAlignment("right")} className="flex-1 p-1.5 hover:bg-muted"><AlignRight size={14} className="mx-auto" /></button>
+          </div>
+
+          <div className="h-px bg-border my-1" />
+          
+          <button 
+            onClick={() => { deleteActiveObject(); setContextMenu(null); }}
+            className="flex items-center gap-2 px-2 py-1.5 text-sm text-destructive hover:bg-destructive/10 rounded w-full text-left transition-colors font-medium"
+          >
+            <Trash2 size={14} />
+            Delete Element
+          </button>
+        </div>
+      )}
     </div>
   );
 }

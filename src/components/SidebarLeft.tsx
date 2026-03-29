@@ -6,7 +6,7 @@ import * as XLSX from "xlsx";
 import { useEditor } from "@/contexts/EditorContext";
 
 export default function SidebarLeft() {
-  const { templateImage, setTemplateImage, excelData, setExcelData, variables, fabricCanvas, previewRowIndex, setPreviewRowIndex } = useEditor();
+  const { templateImage, setTemplateImage, excelData, setExcelData, variables, fabricCanvas, previewRowIndex, setPreviewRowIndex, saveHistory } = useEditor();
   const imageInputRef = useRef<HTMLInputElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
   const [excelFileName, setExcelFileName] = useState<string | null>(null);
@@ -60,11 +60,11 @@ export default function SidebarLeft() {
       fabricCanvas.add(textObj);
       fabricCanvas.setActiveObject(textObj);
       fabricCanvas.renderAll();
+      saveHistory();
   };
-
   return (
-    <aside className="w-80 border-r bg-white shrink-0 flex flex-col h-full">
-      <div className="p-4 border-b">
+    <aside className="w-80 border-r border-border bg-card text-card-foreground shrink-0 flex flex-col h-full transition-colors">
+      <div className="p-4 border-b border-border">
         <h2 className="font-semibold text-lg">Assets & Data</h2>
       </div>
       
@@ -106,7 +106,7 @@ export default function SidebarLeft() {
           
           <button 
             onClick={() => excelInputRef.current?.click()}
-            className="w-full flex items-center justify-center gap-2 border bg-white rounded-md p-2 text-sm font-medium hover:bg-muted transition-colors shadow-sm"
+            className="w-full flex items-center justify-center gap-2 border border-border bg-card rounded-md p-2 text-sm font-medium hover:bg-muted transition-colors shadow-sm"
           >
             <FileSpreadsheet className="w-4 h-4 text-green-600" />
             {excelFileName ? excelFileName : "Upload Excel (.xlsx)"}
@@ -120,7 +120,7 @@ export default function SidebarLeft() {
           />
 
           {variables.length > 0 && (
-            <div className="mt-4 pt-2 border-t">
+            <div className="mt-4 pt-2 border-t border-border">
               <h4 className="text-xs font-semibold text-muted-foreground mb-2">AVAILABLE VARIABLES</h4>
               <p className="text-xs text-muted-foreground mb-3 leading-relaxed">
                 Click a variable to add it to the certificate.
@@ -140,7 +140,7 @@ export default function SidebarLeft() {
                 ))}
               </div>
               
-              <div className="mt-4 pt-4 border-t flex items-center justify-between">
+              <div className="mt-4 pt-4 border-t border-border flex items-center justify-between">
                 <span className="text-xs font-semibold text-muted-foreground">PREVIEW ROW</span>
                 <div className="flex items-center gap-2">
                   <button 
