@@ -1,159 +1,119 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useMemo, useState } from "react";
 import { useEditor } from "@/contexts/EditorContext";
-import { Trash2, AlignLeft, AlignCenter, AlignRight } from "lucide-react";
+import { type FabricObject } from "@/contexts/EditorContext";
+import { Trash2, AlignLeft, AlignCenter, AlignRight, Award } from "lucide-react";
+import { FONT_CATEGORIES } from "@/lib/fonts";
+
+function isTextObject(obj: FabricObject): boolean {
+  return obj.type === "i-text" || obj.type === "text" || obj.type === "IText";
+}
 
 export default function CanvasEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const { 
-    templateImage, 
-    setFabricCanvas, 
-    fabricCanvas, 
-    setActiveObject,
-    excelData,
-    previewRowIndex,
-    variables,
-    saveHistory,
-    deleteActiveObject
+  const {
+    templateImage, setFabricCanvas, fabricCanvas,
+    setActiveObject, excelData, previewRowIndex,
+    variables, saveHistory, deleteActiveObject,
   } = useEditor();
-  
-  const [contextMenu, setContextMenu] = useState<{ x: number, y: number, visible: boolean, target: any } | null>(null);
 
-  // Initialize Fabric Canvas
+  const [contextMenu, setContextMenu] = useState<{
+    x: number; y: number; visible: boolean; target: FabricObject;
+  } | null>(null);
+
+  const saveHistoryRef = useRef(saveHistory);
+  useEffect(() => { saveHistoryRef.current = saveHistory; }, [saveHistory]);
+
+  const varRegexMap = useMemo(
+    () => new Map(variables.map((v) => [v, new RegExp(`{{${v}}}`, "g")])),
+    [variables]
+  );
+
+  const fillTemplate = (tpl: string, row: Record<string, unknown>) => {
+    let text = tpl;
+    varRegexMap.forEach((re, v) => {
+      re.lastIndex = 0;
+      text = text.replace(re, row[v] !== undefined ? String(row[v]) : "");
+    });
+    return text;
+  };
+
+  // ── Canvas init ───────────────────────────────────────────
   useEffect(() => {
     if (!canvasRef.current || !containerRef.current) return;
-    
     let canvas: any;
     let isDisposed = false;
 
     import("fabric").then((fabricModule: any) => {
       if (isDisposed) return;
-
       const fabric = fabricModule.fabric || fabricModule;
       canvas = new fabric.Canvas(canvasRef.current, {
         width: containerRef.current?.clientWidth || 800,
         height: containerRef.current?.clientHeight || 600,
-        preserveObjectStacking: true,
-        fireRightClick: true,
-        stopContextMenu: true,
+        preserveObjectStacking: true, fireRightClick: true, stopContextMenu: true,
       });
-
       setFabricCanvas(canvas);
 
-      // Event listeners for active object selection
-      canvas.on("selection:created", (e: any) => setActiveObject(e.selected?.[0] || null));
-      canvas.on("selection:updated", (e: any) => setActiveObject(e.selected?.[0] || null));
-      canvas.on("selection:cleared", () => {
-         setActiveObject(null);
-         setContextMenu(null);
-      });
-      canvas.on("object:modified", () => {
-         saveHistory();
-         canvas.renderAll();
-      });
+      canvas.on("selection:created",  (e: any) => setActiveObject(e.selected?.[0] ?? null));
+      canvas.on("selection:updated",  (e: any) => setActiveObject(e.selected?.[0] ?? null));
+      canvas.on("selection:cleared",  ()        => { setActiveObject(null); setContextMenu(null); });
+      canvas.on("object:modified",    ()        => { saveHistoryRef.current(); canvas.renderAll(); });
       canvas.on("mouse:down", (e: any) => {
-        if (e.e.button === 2 || e.button === 3) { // Right click
-           e.e.preventDefault();
-           if (e.target && (e.target.type === "i-text" || e.target.type === "text" || e.target.type === "IText")) {
-              canvas.setActiveObject(e.target);
-              setActiveObject(e.target);
-              setContextMenu({ 
-                  x: e.e.clientX, 
-                  y: e.e.clientY, 
-                  visible: true, 
-                  target: e.target 
-              });
-           } else {
-              setContextMenu(null);
-           }
-        } else {
-           setContextMenu(null);
-        }
+        if (e.e.button === 2 || e.button === 3) {
+          e.e.preventDefault();
+          if (e.target && isTextObject(e.target)) {
+            canvas.setActiveObject(e.target);
+            setActiveObject(e.target);
+            setContextMenu({ x: e.e.clientX, y: e.e.clientY, visible: true, target: e.target });
+          } else { setContextMenu(null); }
+        } else { setContextMenu(null); }
       });
     });
-
-    // Cleanup
-    return () => {
-      isDisposed = true;
-      if (canvas) {
-        canvas.dispose();
-      }
-    };
+    return () => { isDisposed = true; canvas?.dispose(); };
   }, [setFabricCanvas, setActiveObject]);
 
-  // Load Background Image
+  // ── Background image ──────────────────────────────────────
   useEffect(() => {
     if (!fabricCanvas || !templateImage || !containerRef.current) return;
-
     import("fabric").then((fabricModule: any) => {
       const fabric = fabricModule.fabric || fabricModule;
       fabric.Image.fromURL(templateImage).then((img: any) => {
         if (!containerRef.current || !fabricCanvas) return;
-        
-        const containerWidth = containerRef.current.clientWidth - 40; // padding
-        const containerHeight = containerRef.current.clientHeight - 40;
-
         const scale = Math.min(
-          containerWidth / (img.width || 1), 
-          containerHeight / (img.height || 1)
+          (containerRef.current.clientWidth  - 48) / (img.width  || 1),
+          (containerRef.current.clientHeight - 48) / (img.height || 1)
         );
-
-        const newWidth = (img.width || 1) * scale;
-        const newHeight = (img.height || 1) * scale;
-
-        // fabric v6 uses setDimensions instead of setWidth/setHeight
-        fabricCanvas.setDimensions({ width: newWidth, height: newHeight });
-
-        img.set({
-          scaleX: scale,
-          scaleY: scale,
-          originX: "left",
-          originY: "top",
-        });
-
-        // Fabric v6 uses property assignment instead of setBackgroundImage
+        fabricCanvas.setDimensions({ width: (img.width || 1) * scale, height: (img.height || 1) * scale });
+        img.set({ scaleX: scale, scaleY: scale, originX: "left", originY: "top" });
         fabricCanvas.backgroundImage = img;
         fabricCanvas.renderAll();
       });
     });
   }, [templateImage, fabricCanvas]);
 
-  // Handle Preview Row changes dynamically
+  // ── Preview row ───────────────────────────────────────────
   useEffect(() => {
-     if (!fabricCanvas || excelData.length === 0) return;
-     const rowData = excelData[previewRowIndex];
-     if (!rowData) return;
+    if (!fabricCanvas || excelData.length === 0) return;
+    const row = excelData[previewRowIndex] as Record<string, unknown>;
+    if (!row) return;
+    fabricCanvas.getObjects().forEach((obj) => {
+      if (isTextObject(obj)) {
+        if (!obj.originalTemplate) obj.originalTemplate = obj.text;
+        obj.set("text", fillTemplate(obj.originalTemplate ?? "", row));
+      }
+    });
+    fabricCanvas.renderAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewRowIndex, excelData, fabricCanvas, varRegexMap]);
 
-     const objects = fabricCanvas.getObjects();
-     objects.forEach((obj: any) => {
-         // Assuming it's an IText
-         if (obj.type === "i-text" || obj.type === "text" || obj.type === "IText") {
-            const textObj = obj as any;
-            // A simple implementation: we store original text in a custom property if not present
-            if (!(textObj as any).originalTemplate) {
-               (textObj as any).originalTemplate = textObj.text;
-            }
-            
-            let newText = (textObj as any).originalTemplate;
-            variables.forEach(v => {
-               // Replace {{Variable}} with actual data
-               const val = rowData[v] !== undefined ? String(rowData[v]) : "";
-               newText = newText.replace(new RegExp(`{{${v}}}`, "g"), val);
-            });
-            textObj.set({ text: newText });
-         }
-     });
-     fabricCanvas.renderAll();
-  }, [previewRowIndex, excelData, fabricCanvas, variables]);
-
-  const updateContextProperty = (key: string, value: any) => {
+  const updateContextProperty = (key: string, value: unknown) => {
     if (!contextMenu?.target || !fabricCanvas) return;
     contextMenu.target.set(key, value);
     fabricCanvas.requestRenderAll();
     saveHistory();
-    setContextMenu({ ...contextMenu }); // trigger re-render
+    setContextMenu({ ...contextMenu });
   };
 
   const handleContextAlignment = (align: "left" | "center" | "right") => {
@@ -167,64 +127,107 @@ export default function CanvasEditor() {
     setContextMenu({ ...contextMenu });
   };
 
+  // ── Empty state steps ─────────────────────────────────────
+  const steps = [
+    { n: "1", label: "Upload a certificate template" },
+    { n: "2", label: "Load your Excel / CSV data" },
+    { n: "3", label: "Place variable fields & export" },
+  ];
+
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center p-8 bg-[#F1F5F9] relative" ref={containerRef}>
+    <div className="w-full h-full flex flex-col items-center justify-center p-6 relative" ref={containerRef}>
+
+      {/* Beautiful empty state */}
       {!templateImage && (
-         <div className="text-muted-foreground flex flex-col items-center pointer-events-none">
-            <p>Upload a certificate template to start editing.</p>
-         </div>
+        <div className="flex flex-col items-center gap-6 animate-fade-up select-none">
+          {/* Floating icon */}
+          <div className="w-20 h-20 rounded-3xl gradient-primary shadow-2xl shadow-violet-500/30 flex items-center justify-center animate-float">
+            <Award className="w-10 h-10 text-white" />
+          </div>
+
+          <div className="text-center space-y-1.5">
+            <h2 className="text-xl font-bold gradient-text">Start Creating Certificates</h2>
+            <p className="text-sm text-muted-foreground max-w-xs leading-relaxed">
+              Upload a template image from the left panel and follow the steps below.
+            </p>
+          </div>
+
+          {/* Step cards */}
+          <div className="flex items-start gap-3 mt-2">
+            {steps.map(({ n, label }, i) => (
+              <div key={n} className="flex items-start gap-2">
+                <div className="flex flex-col items-center gap-1.5">
+                  <div className="w-7 h-7 rounded-full gradient-primary flex items-center justify-center shadow-md shadow-violet-500/25 text-white text-xs font-bold shrink-0">
+                    {n}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground text-center max-w-[88px] leading-tight">{label}</p>
+                </div>
+                {i < steps.length - 1 && (
+                  <svg className="w-5 h-5 mt-1 text-muted-foreground/40 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
       )}
-      <div className={`shadow-xl ring-1 ring-border bg-white ${!templateImage ? 'hidden' : ''}`}>
+
+      {/* Canvas */}
+      <div className={`shadow-2xl ring-1 ring-border/60 rounded-sm overflow-hidden ${!templateImage ? "hidden" : ""}`}>
         <canvas ref={canvasRef} />
       </div>
 
-      {/* Context Menu Overlay */}
+      {/* Right-click context menu */}
       {contextMenu?.visible && (
-        <div 
-          className="fixed z-50 bg-card border border-border rounded-md shadow-xl flex flex-col p-3 min-w-48 text-card-foreground space-y-3"
+        <div
+          className="fixed z-50 bg-card border border-border rounded-xl shadow-2xl shadow-black/10 flex flex-col p-3 min-w-52 text-card-foreground space-y-3 animate-fade-up"
           style={{ top: contextMenu.y, left: contextMenu.x }}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Font Family</label>
-            <select 
-              className="w-full border border-input rounded p-1.5 text-xs bg-background text-foreground"
-              value={contextMenu.target.fontFamily || "Arial"}
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Font Family</label>
+            <select
+              className="w-full border border-input rounded-lg p-1.5 text-xs bg-background text-foreground outline-none focus:ring-1 focus:ring-ring"
+              value={(contextMenu.target.fontFamily as string) || "Arial"}
               onChange={(e) => updateContextProperty("fontFamily", e.target.value)}
             >
-              <option value="Arial">Arial</option>
-              <option value="Montserrat">Montserrat</option>
-              <option value="Poppins">Poppins</option>
-              <option value="Playfair Display">Playfair Display</option>
-              <option value="Lora">Lora</option>
-              <option value="Cinzel">Cinzel</option>
-              <option value="Great Vibes">Great Vibes</option>
+              {FONT_CATEGORIES.map((cat) => (
+                <optgroup key={cat.label} label={cat.label}>
+                  {cat.fonts.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                </optgroup>
+              ))}
             </select>
           </div>
 
           <div className="flex items-center gap-2 justify-between">
-             <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Size</label>
-             <input 
-               type="number"
-               className="w-16 border border-input rounded p-1 text-xs bg-background text-right"
-               value={contextMenu.target.fontSize || 40}
-               onChange={(e) => updateContextProperty("fontSize", parseInt(e.target.value) || 40)}
-             />
-          </div>
-          
-          <div className="flex border border-border rounded items-center bg-muted/30 overflow-hidden">
-            <button onClick={() => handleContextAlignment("left")} className="flex-1 p-1.5 hover:bg-muted"><AlignLeft size={14} className="mx-auto" /></button>
-            <button onClick={() => handleContextAlignment("center")} className="flex-1 p-1.5 hover:bg-muted border-x border-border"><AlignCenter size={14} className="mx-auto" /></button>
-            <button onClick={() => handleContextAlignment("right")} className="flex-1 p-1.5 hover:bg-muted"><AlignRight size={14} className="mx-auto" /></button>
+            <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Size</label>
+            <input type="number"
+              className="w-16 border border-input rounded-lg p-1 text-xs bg-background text-right outline-none focus:ring-1 focus:ring-ring"
+              value={(contextMenu.target.fontSize as number) || 40}
+              onChange={(e) => updateContextProperty("fontSize", parseInt(e.target.value) || 40)}
+            />
           </div>
 
-          <div className="h-px bg-border my-1" />
-          
-          <button 
+          <div className="flex border border-border rounded-lg items-center bg-muted/30 overflow-hidden">
+            {(["left", "center", "right"] as const).map((a, i) => {
+              const Icon = a === "left" ? AlignLeft : a === "center" ? AlignCenter : AlignRight;
+              return (
+                <button key={a} onClick={() => handleContextAlignment(a)}
+                  className={`flex-1 p-1.5 hover:bg-muted transition-colors ${i === 1 ? "border-x border-border" : ""}`}>
+                  <Icon size={13} className="mx-auto" />
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="h-px bg-border" />
+
+          <button
             onClick={() => { deleteActiveObject(); setContextMenu(null); }}
-            className="flex items-center gap-2 px-2 py-1.5 text-sm text-destructive hover:bg-destructive/10 rounded w-full text-left transition-colors font-medium"
+            className="flex items-center gap-2 px-2 py-1.5 text-sm text-destructive hover:bg-destructive/10 rounded-lg w-full text-left transition-colors font-semibold"
           >
-            <Trash2 size={14} />
+            <Trash2 size={13} />
             Delete Element
           </button>
         </div>

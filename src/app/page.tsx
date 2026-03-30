@@ -8,12 +8,16 @@ export default function Page() {
   return (
     <EditorProvider>
       <div className="flex flex-col h-screen overflow-hidden bg-background">
+        {/* Gradient accent bar at the very top */}
+        <div className="h-[3px] w-full gradient-primary shrink-0" />
+
         <Header />
-        
+
         <main className="flex-1 flex overflow-hidden">
           <SidebarLeft />
-          
-          <section className="flex-1 relative overflow-hidden flex items-center justify-center bg-[#F1F5F9] shadow-inner">
+
+          {/* Canvas workspace — dot-grid background */}
+          <section className="flex-1 relative overflow-hidden flex items-center justify-center canvas-workspace shadow-inner">
             <CanvasEditor />
           </section>
 
