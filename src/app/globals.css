@@ -4,71 +4,151 @@
 
 @layer base {
   :root {
-    --background: 0 0% 98%;
-    --foreground: 222.2 84% 4.9%;
-
+    /* ── Surfaces ── */
+    --background: 248 33% 98%;
+    --foreground: 240 25% 8%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-
+    --card-foreground: 240 25% 8%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover-foreground: 240 25% 8%;
 
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
+    /* ── Primary — Vivid Violet ── */
+    --primary: 262 83% 58%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
+    /* ── Secondary ── */
+    --secondary: 262 40% 95%;
+    --secondary-foreground: 262 60% 36%;
 
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
+    /* ── Muted ── */
+    --muted: 240 20% 95%;
+    --muted-foreground: 240 12% 48%;
 
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
+    /* ── Accent — Pink ── */
+    --accent: 316 72% 55%;
+    --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
+    /* ── Destructive ── */
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 100% 50%; /* Modern blue ring */
-    --radius: 0.75rem;
+    /* ── Borders ── */
+    --border: 240 18% 89%;
+    --input: 240 18% 89%;
+    --ring: 262 83% 58%;
+    --radius: 0.875rem;
   }
 
   .dark {
-    /* Optional dark mode variables but requested light theme */
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --border: 240 3.7% 15.9%;
+    --background: 240 14% 7%;
+    --foreground: 240 10% 93%;
+    --card: 240 12% 10%;
+    --card-foreground: 240 10% 93%;
+    --popover: 240 12% 10%;
+    --popover-foreground: 240 10% 93%;
+    --primary: 262 78% 65%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 10% 15%;
+    --secondary-foreground: 240 10% 78%;
+    --muted: 240 10% 14%;
+    --muted-foreground: 240 8% 54%;
+    --accent: 316 65% 62%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 240 10% 17%;
+    --input: 240 10% 15%;
+    --ring: 262 78% 65%;
   }
 }
 
 @layer base {
-  * {
-    @apply border-border;
-  }
-  body {
-    @apply bg-background text-foreground tracking-tight;
-  }
+  * { @apply border-border; }
+  body { @apply bg-background text-foreground tracking-tight antialiased; }
 }
 
-/* Custom scrollbar for modern feel */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* ── Scrollbar ──────────────────────────────────────────── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: hsl(var(--muted-foreground) / 0.5); }
+
+/* ── Gradient utilities ─────────────────────────────────── */
+.gradient-primary {
+  background: linear-gradient(135deg, hsl(262 83% 58%) 0%, hsl(316 72% 55%) 100%);
 }
-::-webkit-scrollbar-track {
-  background: transparent;
+.gradient-text {
+  background: linear-gradient(135deg, hsl(262 83% 58%) 0%, hsl(316 72% 55%) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
-::-webkit-scrollbar-thumb {
-  background: hsl(var(--border));
-  border-radius: 4px;
+.gradient-border-card {
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  position: relative;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground));
+.gradient-border-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, hsl(262 83% 58% / 0.4), hsl(316 72% 55% / 0.4));
+  z-index: -1;
+}
+
+/* ── Canvas workspace ───────────────────────────────────── */
+.canvas-workspace {
+  background-color: hsl(248 30% 96%);
+  background-image:
+    radial-gradient(circle, hsl(262 83% 58% / 0.07) 1.5px, transparent 1.5px);
+  background-size: 22px 22px;
+}
+.dark .canvas-workspace {
+  background-color: hsl(240 14% 9%);
+  background-image:
+    radial-gradient(circle, hsl(262 78% 65% / 0.09) 1.5px, transparent 1.5px);
+  background-size: 22px 22px;
+}
+
+/* ── Animations ─────────────────────────────────────────── */
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50%       { transform: translateY(-10px); }
+}
+@keyframes shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 0 0 hsl(262 83% 58% / 0.35); }
+  50%       { box-shadow: 0 0 0 8px hsl(262 83% 58% / 0); }
+}
+@keyframes dash-march {
+  to { stroke-dashoffset: -20; }
+}
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-float       { animation: float 3.5s ease-in-out infinite; }
+.animate-pulse-glow  { animation: pulse-glow 2.5s ease-in-out infinite; }
+.animate-fade-up     { animation: fade-up 0.4s ease both; }
+
+/* ── Upload dashed border hover trick ──────────────────── */
+.upload-dashed {
+  background-image: url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='12' ry='12' stroke='%23C4B5FD' stroke-width='2' stroke-dasharray='8%2c 6' stroke-dashoffset='0' stroke-linecap='round'/%3e%3c/svg%3e");
+}
+.upload-dashed:hover {
+  background-image: url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='12' ry='12' stroke='%237C3AED' stroke-width='2.5' stroke-dasharray='8%2c 6' stroke-dashoffset='0' stroke-linecap='round'/%3e%3c/svg%3e");
+}
+
+/* ── Sidebar section label ──────────────────────────────── */
+.section-label {
+  @apply text-[10px] font-bold tracking-widest uppercase;
+  background: linear-gradient(135deg, hsl(262 83% 58%), hsl(316 72% 55%));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEditor } from "@/contexts/EditorContext";
-import { AlignLeft, AlignCenter, AlignRight, Bold, Italic, Underline } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlignLeft, AlignCenter, AlignRight, Bold, Italic, Underline, Type, MousePointerClick } from "lucide-react";
+import { useEffect, useState, useCallback } from "react";
+import { FONT_CATEGORIES } from "@/lib/fonts";
 
 export default function SidebarRight() {
-  const { activeObject, fabricCanvas } = useEditor();
+  const { activeObject, fabricCanvas, templateImage, saveHistory } = useEditor();
   const [fontFamily, setFontFamily] = useState("Arial");
   const [fontSize, setFontSize] = useState(40);
   const [fill, setFill] = useState("#000000");
@@ -14,148 +15,198 @@ export default function SidebarRight() {
   const [underline, setUnderline] = useState(false);
   const [textAlign, setTextAlign] = useState("left");
 
-  // Sync state with selected fabric object
-  useEffect(() => {
-    if (activeObject && (activeObject.type === "i-text" || activeObject.type === "text" || activeObject.type === "IText")) {
-      const textObj = activeObject as any;
-      setFontFamily(textObj.fontFamily || "Arial");
-      setFontSize(textObj.fontSize || 40);
-      setFill((textObj.fill as string) || "#000000");
-      setFontWeight((textObj.fontWeight as string) || "normal");
-      setFontStyle(textObj.fontStyle || "normal");
-      setUnderline(textObj.underline || false);
-      setTextAlign(textObj.textAlign || "left");
-    }
-  }, [activeObject]);
+  const isTextObj = activeObject &&
+    (activeObject.type === "i-text" || activeObject.type === "text" || activeObject.type === "IText");
 
-  const updateProperty = (key: string, value: any) => {
+  useEffect(() => {
+    if (isTextObj) {
+      setFontFamily((activeObject.fontFamily as string) || "Arial");
+      setFontSize((activeObject.fontSize as number) || 40);
+      setFill((activeObject.fill as string) || "#000000");
+      setFontWeight((activeObject.fontWeight as string) || "normal");
+      setFontStyle((activeObject.fontStyle as string) || "normal");
+      setUnderline((activeObject.underline as boolean) || false);
+      setTextAlign((activeObject.textAlign as string) || "left");
+    }
+  }, [activeObject, isTextObj]);
+
+  const updateProperty = useCallback((key: string, value: unknown) => {
     if (!activeObject || !fabricCanvas) return;
     activeObject.set(key, value);
     fabricCanvas.requestRenderAll();
-    
-    // Update local state for immediate feedback
-    if (key === "fontFamily") setFontFamily(value);
-    if (key === "fontSize") setFontSize(value);
-    if (key === "fill") setFill(value);
-    if (key === "fontWeight") setFontWeight(value);
-    if (key === "fontStyle") setFontStyle(value);
-    if (key === "underline") setUnderline(value);
-    if (key === "textAlign") setTextAlign(value);
-  };
+    saveHistory();
+    if (key === "fontFamily") setFontFamily(value as string);
+    if (key === "fontSize") setFontSize(value as number);
+    if (key === "fill") setFill(value as string);
+    if (key === "fontWeight") setFontWeight(value as string);
+    if (key === "fontStyle") setFontStyle(value as string);
+    if (key === "underline") setUnderline(value as boolean);
+    if (key === "textAlign") setTextAlign(value as string);
+  }, [activeObject, fabricCanvas, saveHistory]);
 
-  if (!activeObject || (activeObject.type !== "i-text" && activeObject.type !== "text")) {
-    return (
-      <aside className="w-80 border-l bg-white shrink-0 flex flex-col h-full">
-        <div className="p-4 border-b">
-          <h2 className="font-semibold text-lg">Design</h2>
-        </div>
-        <div className="flex-1 flex items-center justify-center p-6 text-center text-sm text-muted-foreground">
-          Select a text element on the canvas to customize it.
-        </div>
-      </aside>
-    );
-  }
+  const handleAlignment = useCallback((align: "left" | "center" | "right") => {
+    if (!activeObject || !fabricCanvas) return;
+    const w = fabricCanvas.width ?? 800;
+    activeObject.set({ textAlign: align, originX: align });
+    activeObject.set({ left: align === "left" ? 40 : align === "center" ? w / 2 : w - 40 });
+    activeObject.setCoords();
+    fabricCanvas.requestRenderAll();
+    saveHistory();
+    setTextAlign(align);
+  }, [activeObject, fabricCanvas, saveHistory]);
+
+  const addCustomText = useCallback(async () => {
+    if (!fabricCanvas) return;
+    const isDark = document.documentElement.classList.contains("dark");
+    const fabricModule = await import("fabric");
+    const fabric = (fabricModule as any).fabric || fabricModule;
+    const obj = new fabric.IText("Double-click to edit", {
+      left: (fabricCanvas.width ?? 800) / 2, top: (fabricCanvas.height ?? 600) / 2,
+      fontFamily: "Arial", fontSize: 40,
+      fill: isDark ? "#ffffff" : "#000000",
+      originX: "center", originY: "center", textAlign: "center",
+    });
+    fabricCanvas.add(obj);
+    fabricCanvas.setActiveObject(obj);
+    fabricCanvas.requestRenderAll();
+    saveHistory();
+  }, [fabricCanvas, saveHistory]);
+
+  const isBold = fontWeight === "bold" || parseInt(fontWeight.toString()) > 500;
+
+  const controlClass = "w-full border border-input rounded-lg p-2 text-sm bg-background text-foreground focus:ring-1 focus:ring-ring outline-none transition-shadow";
+  const labelClass = "text-[10px] font-bold tracking-widest uppercase text-muted-foreground";
 
   return (
-    <aside className="w-80 border-l bg-white shrink-0 flex flex-col h-full">
-      <div className="p-4 border-b">
-        <h2 className="font-semibold text-lg">Text Customization</h2>
+    <aside className="w-72 border-l border-border bg-card text-card-foreground shrink-0 flex flex-col h-full">
+      {/* Header */}
+      <div className="px-4 py-3.5 border-b border-border">
+        <h2 className="font-bold text-sm tracking-wide">Text Customization</h2>
       </div>
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
-        
-        {/* Font Family */}
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-muted-foreground">FONT FAMILY</label>
-          <select 
-            className="w-full border rounded p-2 text-sm bg-background focus:ring-1 focus:ring-ring outline-none"
-            value={fontFamily}
-            onChange={(e) => updateProperty("fontFamily", e.target.value)}
-          >
-            <option value="Arial">Arial</option>
-            <option value="Times New Roman">Times New Roman</option>
-            <option value="Courier New">Courier New</option>
-            <option value="Georgia">Georgia</option>
-            <option value="Verdana">Verdana</option>
-            <option value="Inter">Inter (System)</option>
-          </select>
-        </div>
 
-        {/* Font Size & Color */}
-        <div className="flex gap-4">
-          <div className="space-y-2 flex-1">
-            <label className="text-xs font-semibold text-muted-foreground">SIZE</label>
-            <input 
-              type="number" 
-              className="w-full border rounded p-2 text-sm focus:ring-1 focus:ring-ring outline-none"
-              value={fontSize}
-              onChange={(e) => updateProperty("fontSize", parseInt(e.target.value) || 40)}
-              min={8}
-            />
-          </div>
-          <div className="space-y-2 flex-1">
-            <label className="text-xs font-semibold text-muted-foreground">COLOR</label>
-            <div className="flex items-center gap-2">
-              <input 
-                type="color" 
-                className="w-8 h-8 rounded shrink-0 cursor-pointer overflow-hidden p-0 border-0"
-                value={fill}
-                onChange={(e) => updateProperty("fill", e.target.value)}
-              />
-              <span className="text-xs uppercase font-mono">{fill}</span>
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+
+        {/* Add Custom Text */}
+        {templateImage && (
+          <button
+            onClick={addCustomText}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl
+              gradient-primary text-white text-sm font-semibold
+              shadow-md shadow-violet-500/25 hover:shadow-violet-500/40
+              hover:opacity-95 active:scale-95 transition-all duration-150"
+          >
+            <Type size={15} />
+            Add Custom Text Block
+          </button>
+        )}
+
+        {/* Empty selection state */}
+        {!isTextObj ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-10 text-center animate-fade-up">
+            <div className="w-12 h-12 rounded-2xl bg-muted/60 flex items-center justify-center">
+              <MousePointerClick className="w-6 h-6 text-muted-foreground" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">No element selected</p>
+              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                Click a text element on the canvas to start customizing it.
+              </p>
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="space-y-5 animate-fade-up">
+            <div className="h-px bg-border" />
 
-        {/* Text Style */}
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-muted-foreground">STYLE</label>
-          <div className="flex rounded-md border bg-muted/30 p-1">
-            <button 
-              onClick={() => updateProperty("fontWeight", fontWeight === "bold" ? "normal" : "bold")}
-              className={`flex-1 flex justify-center py-1.5 rounded transition-colors ${fontWeight === "bold" ? "bg-white shadow" : "hover:bg-muted"}`}
-            >
-              <Bold size={16} />
-            </button>
-            <button 
-              onClick={() => updateProperty("fontStyle", fontStyle === "italic" ? "normal" : "italic")}
-              className={`flex-1 flex justify-center py-1.5 rounded transition-colors ${fontStyle === "italic" ? "bg-white shadow" : "hover:bg-muted"}`}
-            >
-              <Italic size={16} />
-            </button>
-            <button 
-              onClick={() => updateProperty("underline", !underline)}
-              className={`flex-1 flex justify-center py-1.5 rounded transition-colors ${underline ? "bg-white shadow" : "hover:bg-muted"}`}
-            >
-              <Underline size={16} />
-            </button>
+            {/* Font Family + Weight */}
+            <div className="space-y-3">
+              <p className="section-label">Typography</p>
+              <div className="space-y-1.5">
+                <label className={labelClass}>Font Family</label>
+                <select className={controlClass} value={fontFamily} onChange={(e) => updateProperty("fontFamily", e.target.value)}>
+                  {FONT_CATEGORIES.map((cat) => (
+                    <optgroup key={cat.label} label={cat.label}>
+                      {cat.fonts.map((f) => (
+                        <option key={f.value} value={f.value}>{f.label}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex gap-3">
+                <div className="space-y-1.5 flex-1">
+                  <label className={labelClass}>Weight</label>
+                  <select className={controlClass} value={fontWeight.toString()} onChange={(e) => updateProperty("fontWeight", e.target.value)}>
+                    <option value="normal">Normal</option>
+                    <option value="500">Medium</option>
+                    <option value="600">Semi Bold</option>
+                    <option value="bold">Bold</option>
+                    <option value="800">Extra Bold</option>
+                    <option value="900">Black</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5 w-20">
+                  <label className={labelClass}>Size</label>
+                  <input type="number" className={controlClass} value={fontSize} min={8}
+                    onChange={(e) => updateProperty("fontSize", parseInt(e.target.value) || 40)} />
+                </div>
+              </div>
+            </div>
+
+            {/* Color */}
+            <div className="space-y-1.5">
+              <label className={labelClass}>Color</label>
+              <div className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-input bg-background">
+                <div className="relative shrink-0">
+                  <div className="w-7 h-7 rounded-md border border-border shadow-sm" style={{ background: fill }} />
+                  <input type="color" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    value={fill} onChange={(e) => updateProperty("fill", e.target.value)} />
+                </div>
+                <span className="text-xs font-mono uppercase text-foreground flex-1">{fill}</span>
+              </div>
+            </div>
+
+            {/* Style toggles */}
+            <div className="space-y-1.5">
+              <label className={labelClass}>Style</label>
+              <div className="flex gap-1.5 p-1 rounded-lg border border-border bg-muted/30">
+                {[
+                  { icon: "B", active: isBold, toggle: () => updateProperty("fontWeight", isBold ? "normal" : "bold"), title: "Bold", cls: "font-black" },
+                  { icon: "I", active: fontStyle === "italic", toggle: () => updateProperty("fontStyle", fontStyle === "italic" ? "normal" : "italic"), title: "Italic", cls: "italic" },
+                  { icon: "U", active: underline, toggle: () => updateProperty("underline", !underline), title: "Underline", cls: "underline" },
+                ].map(({ icon, active, toggle, title, cls }) => (
+                  <button key={title} onClick={toggle} title={title}
+                    className={`flex-1 py-1.5 rounded-md text-sm transition-all ${cls} ${active
+                      ? "gradient-primary text-white shadow-sm"
+                      : "text-muted-foreground hover:bg-background hover:text-foreground"}`}
+                  >
+                    {icon}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Alignment */}
+            <div className="space-y-1.5">
+              <label className={labelClass}>Alignment</label>
+              <div className="flex gap-1.5 p-1 rounded-lg border border-border bg-muted/30">
+                {(["left", "center", "right"] as const).map((align) => {
+                  const Icon = align === "left" ? AlignLeft : align === "center" ? AlignCenter : AlignRight;
+                  return (
+                    <button key={align} onClick={() => handleAlignment(align)}
+                      className={`flex-1 flex justify-center py-1.5 rounded-md transition-all ${textAlign === align
+                        ? "gradient-primary text-white shadow-sm"
+                        : "text-muted-foreground hover:bg-background hover:text-foreground"}`}
+                    >
+                      <Icon size={15} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
           </div>
-        </div>
-
-        {/* Alignment */}
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-muted-foreground">ALIGNMENT</label>
-          <div className="flex rounded-md border bg-muted/30 p-1">
-            <button 
-              onClick={() => updateProperty("textAlign", "left")}
-              className={`flex-1 flex justify-center py-1.5 rounded transition-colors ${textAlign === "left" ? "bg-white shadow" : "hover:bg-muted"}`}
-            >
-              <AlignLeft size={16} />
-            </button>
-            <button 
-              onClick={() => updateProperty("textAlign", "center")}
-              className={`flex-1 flex justify-center py-1.5 rounded transition-colors ${textAlign === "center" ? "bg-white shadow" : "hover:bg-muted"}`}
-            >
-              <AlignCenter size={16} />
-            </button>
-            <button 
-              onClick={() => updateProperty("textAlign", "right")}
-              className={`flex-1 flex justify-center py-1.5 rounded transition-colors ${textAlign === "right" ? "bg-white shadow" : "hover:bg-muted"}`}
-            >
-              <AlignRight size={16} />
-            </button>
-          </div>
-        </div>
-
+        )}
       </div>
     </aside>
   );

@@ -1,117 +1,178 @@
 "use client";
 
-import { useState } from "react";
-import { Download, Undo, Redo, ZoomIn, ZoomOut, Loader2 } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { Download, Undo, Redo, Loader2, Moon, Sun } from "lucide-react";
+import Image from "next/image";
 import { useEditor } from "@/contexts/EditorContext";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
 
 export default function Header() {
-  const { fabricCanvas, excelData, variables, templateImage } = useEditor();
-  const [isExporting, setIsExporting] = useState(false);
+  const {
+    fabricCanvas, excelData, variables, templateImage,
+    undo, redo, canUndo, canRedo, history, redoStack,
+  } = useEditor();
 
-  const handleExport = async () => {
-    if (!fabricCanvas || !templateImage || excelData.length === 0) {
-      alert("Please upload a template and standard Excel data first.");
-      return;
-    }
-
-    setIsExporting(true);
-    
-    try {
-      const zip = new JSZip();
-      
-      const objects = fabricCanvas.getObjects();
-      
-      for (let i = 0; i < excelData.length; i++) {
-        const rowData = excelData[i];
-        
-        // Update variables on the canvas
-        objects.forEach((obj: any) => {
-          if (obj.type === "i-text" || obj.type === "text" || obj.type === "IText") {
-            const textObj = obj as any;
-            if (!textObj.originalTemplate) {
-              (textObj as any).originalTemplate = textObj.text;
-            }
-            
-            let newText = (textObj as any).originalTemplate;
-            variables.forEach(v => {
-              const val = rowData[v] !== undefined ? String(rowData[v]) : "";
-              newText = newText.replace(new RegExp(`{{${v}}}`, "g"), val);
-            });
-            textObj.set({ text: newText });
-          }
-        });
-
-        // Ensure canvas renders the updated text before converting to data URL
-        fabricCanvas.renderAll();
-        
-        // Convert to dataurl
-        const dataURL = fabricCanvas.toDataURL({
-          format: "png",
-          quality: 1,
-          multiplier: 2 // High resolution export
-        });
-
-        const base64Data = dataURL.replace(/^data:image\/png;base64,/, "");
-        const fileName = rowData["Name"] || rowData["name"] || `Certificate_${i + 1}`;
-        zip.file(`${fileName}.png`, base64Data, { base64: true });
+  // ── Global keyboard shortcuts ────────────────────────────────────────────
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      // Don't intercept when typing inside an input / contenteditable
+      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement).isContentEditable) return;
+      if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (canUndo) undo();
       }
+      if (
+        (e.ctrlKey && e.key.toLowerCase() === "y") ||
+        (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "z")
+      ) {
+        e.preventDefault();
+        if (canRedo) redo();
+      }
+    },
+    [undo, redo, canUndo, canRedo]
+  );
 
-      // Revert canvas to row 0 for preview
-      const rowData = excelData[0];
-      objects.forEach((obj: any) => {
-        if (obj.type === "i-text" || obj.type === "text" || obj.type === "IText") {
-          const textObj = obj as any;
-          let newText = textObj.originalTemplate;
-          variables.forEach(v => {
-            const val = rowData[v] !== undefined ? String(rowData[v]) : "";
-            newText = newText.replace(new RegExp(`{{${v}}}`, "g"), val);
-          });
-          textObj.set({ text: newText });
-        }
-      });
-      fabricCanvas.renderAll();
+  useEffect(() => {
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleKeyDown]);
 
-      const content = await zip.generateAsync({ type: "blob" });
-      saveAs(content, "CertiGen_Export.zip");
+  const [isExporting, setIsExporting] = useState(false);
+  const [theme, setTheme] = useState("light");
 
-    } catch (e) {
-      console.error(e);
-      alert("An error occurred during export.");
-    } finally {
-      setIsExporting(false);
+  useEffect(() => {
+    const isDark =
+      document.documentElement.classList.contains("dark") ||
+      (!("theme" in localStorage) && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) { document.documentElement.classList.add("dark"); setTheme("dark"); }
+  }, []);
+
+  const toggleTheme = () => {
+    if (theme === "light") {
+      document.documentElement.classList.add("dark"); localStorage.theme = "dark"; setTheme("dark");
+    } else {
+      document.documentElement.classList.remove("dark"); localStorage.theme = "light"; setTheme("light");
     }
   };
 
+  const handleExport = async () => {
+    if (!fabricCanvas || !templateImage || excelData.length === 0) {
+      alert("Please upload a template and Excel data first."); return;
+    }
+    setIsExporting(true);
+    try {
+      const zip = new JSZip();
+      const objects = fabricCanvas.getObjects();
+      const varRegexMap = new Map(variables.map((v) => [v, new RegExp(`{{${v}}}`, "g")]));
+      const fill = (tpl: string, row: Record<string, unknown>) => {
+        let t = tpl;
+        varRegexMap.forEach((re, v) => { re.lastIndex = 0; t = t.replace(re, row[v] !== undefined ? String(row[v]) : ""); });
+        return t;
+      };
+      for (let i = 0; i < excelData.length; i++) {
+        const row = excelData[i] as Record<string, unknown>;
+        objects.forEach((obj) => {
+          if (obj.type === "i-text" || obj.type === "text" || obj.type === "IText") {
+            if (!obj.originalTemplate) obj.originalTemplate = obj.text;
+            obj.set("text", fill(obj.originalTemplate ?? "", row));
+          }
+        });
+        fabricCanvas.renderAll();
+        const dataURL = fabricCanvas.toDataURL({ format: "png", quality: 1, multiplier: 2 });
+        const b64 = dataURL.replace(/^data:image\/png;base64,/, "");
+        zip.file(`${(row["Name"] as string) || (row["name"] as string) || `Certificate_${i + 1}`}.png`, b64, { base64: true });
+      }
+      const firstRow = excelData[0] as Record<string, unknown>;
+      objects.forEach((obj) => {
+        if (obj.type === "i-text" || obj.type === "text" || obj.type === "IText")
+          obj.set("text", fill(obj.originalTemplate ?? "", firstRow));
+      });
+      fabricCanvas.renderAll();
+      saveAs(await zip.generateAsync({ type: "blob" }), "CertiGen_Export.zip");
+    } catch (e) { console.error(e); alert("An error occurred during export."); }
+    finally { setIsExporting(false); }
+  };
+
   return (
-    <header className="h-16 border-b bg-white flex items-center justify-between px-6 shrink-0 relative z-10 shadow-sm">
-      <div className="flex items-center gap-2">
-        <div className="w-8 h-8 rounded bg-primary text-primary-foreground flex items-center justify-center font-bold">
-          C
+    <header className="h-[62px] border-b border-border bg-card/80 backdrop-blur-sm text-card-foreground flex items-center justify-between px-5 shrink-0 relative z-10">
+
+      {/* Left — Logo + History */}
+      <div className="flex items-center gap-5">
+        {/* Logo */}
+        <div className="relative h-14 w-48 shrink-0">
+          <Image src="/logo.png" fill alt="CertiGen" priority className="object-contain object-left" />
         </div>
-        <h1 className="text-xl font-bold tracking-tight">CertiGen</h1>
+
+        {/* Divider */}
+        <div className="h-6 w-px bg-border" />
+
+        {/* Undo / Redo pill */}
+        <div className="flex items-center gap-1 bg-muted/60 border border-border rounded-xl px-1.5 py-1.5">
+          {/* Undo */}
+          <button
+            onClick={undo}
+            disabled={!canUndo}
+            title={`Undo${history.length > 0 ? ` (${history.length} step${history.length !== 1 ? "s" : ""})` : ""} — Ctrl+Z`}
+            className="group relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg
+              text-sm font-medium transition-all duration-150
+              text-muted-foreground hover:text-foreground hover:bg-background/90
+              disabled:opacity-25 disabled:cursor-not-allowed"
+          >
+            <Undo size={15} className="shrink-0 transition-transform duration-150 group-hover:-rotate-12 group-disabled:rotate-0" />
+            <span className="text-xs hidden sm:inline">Undo</span>
+            {history.length > 0 && (
+              <span className="absolute -top-1.5 -right-1 min-w-[16px] h-4 flex items-center justify-center
+                rounded-full bg-primary text-[9px] font-bold text-primary-foreground px-1 leading-none
+                animate-pulse-once pointer-events-none">
+                {history.length > 99 ? "99+" : history.length}
+              </span>
+            )}
+          </button>
+
+          {/* Divider */}
+          <div className="h-5 w-px bg-border/60" />
+
+          {/* Redo */}
+          <button
+            onClick={redo}
+            disabled={!canRedo}
+            title={`Redo${redoStack.length > 0 ? ` (${redoStack.length} step${redoStack.length !== 1 ? "s" : ""})` : ""} — Ctrl+Y`}
+            className="group flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg
+              text-sm font-medium transition-all duration-150
+              text-muted-foreground hover:text-foreground hover:bg-background/90
+              disabled:opacity-25 disabled:cursor-not-allowed"
+          >
+            <Redo size={15} className="shrink-0 transition-transform duration-150 group-hover:rotate-12 group-disabled:rotate-0" />
+            <span className="text-xs hidden sm:inline">Redo</span>
+          </button>
+        </div>
       </div>
 
-      {/* Toolbar / Actions */}
-      <div className="flex items-center gap-4">
-        <div className="flex items-center border rounded-md p-1 bg-muted/30">
-          <button className="p-1.5 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors" title="Zoom Out">
-             <ZoomOut size={18} />
-          </button>
-          <span className="text-xs font-medium px-2 text-muted-foreground">Adjust Panel</span>
-          <button className="p-1.5 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors" title="Zoom In">
-            <ZoomIn size={18} />
-          </button>
-        </div>
 
-        <button 
+
+      {/* Right — Theme + Export */}
+      <div className="flex items-center gap-3">
+        <button
+          onClick={toggleTheme}
+          title="Toggle theme"
+          className="p-2 rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all"
+        >
+          {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
+        </button>
+
+        <button
           onClick={handleExport}
           disabled={isExporting || excelData.length === 0}
-          className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-md font-medium text-sm hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white
+            gradient-primary shadow-md shadow-violet-500/25
+            hover:shadow-violet-500/40 hover:opacity-95
+            active:scale-95 transition-all duration-150
+            disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
         >
-          {isExporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-          {isExporting ? "Generating..." : "Export All (ZIP)"}
+          {isExporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+          {isExporting ? "Generating…" : "Export All (ZIP)"}
         </button>
       </div>
     </header>
