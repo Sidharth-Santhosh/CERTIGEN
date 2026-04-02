@@ -17,6 +17,7 @@ export default function CanvasEditor() {
     templateImage, setFabricCanvas, fabricCanvas,
     setActiveObject, excelData, previewRowIndex,
     variables, saveHistory, deleteActiveObject,
+    canvasWidth, canvasHeight
   } = useEditor();
 
   const [contextMenu, setContextMenu] = useState<{
@@ -50,8 +51,8 @@ export default function CanvasEditor() {
       if (isDisposed) return;
       const fabric = fabricModule.fabric || fabricModule;
       canvas = new fabric.Canvas(canvasRef.current, {
-        width: containerRef.current?.clientWidth || 800,
-        height: containerRef.current?.clientHeight || 600,
+        width: canvasWidth,
+        height: canvasHeight,
         preserveObjectStacking: true, fireRightClick: true, stopContextMenu: true,
       });
       setFabricCanvas(canvas);
@@ -76,22 +77,31 @@ export default function CanvasEditor() {
 
   // ── Background image ──────────────────────────────────────
   useEffect(() => {
-    if (!fabricCanvas || !templateImage || !containerRef.current) return;
+    if (!fabricCanvas || !templateImage) return;
+
     import("fabric").then((fabricModule: any) => {
       const fabric = fabricModule.fabric || fabricModule;
       fabric.Image.fromURL(templateImage).then((img: any) => {
-        if (!containerRef.current || !fabricCanvas) return;
-        const scale = Math.min(
-          (containerRef.current.clientWidth  - 48) / (img.width  || 1),
-          (containerRef.current.clientHeight - 48) / (img.height || 1)
+        if (!fabricCanvas) return;
+        
+        const scale = Math.max(
+          canvasWidth / (img.width || 1), 
+          canvasHeight / (img.height || 1)
         );
-        fabricCanvas.setDimensions({ width: (img.width || 1) * scale, height: (img.height || 1) * scale });
-        img.set({ scaleX: scale, scaleY: scale, originX: "left", originY: "top" });
+
+        fabricCanvas.setDimensions({ width: canvasWidth, height: canvasHeight });
+
+        img.set({
+          scaleX: scale,
+          scaleY: scale,
+          originX: "left",
+          originY: "top",
+        });
         fabricCanvas.backgroundImage = img;
         fabricCanvas.renderAll();
       });
     });
-  }, [templateImage, fabricCanvas]);
+  }, [templateImage, fabricCanvas, canvasWidth, canvasHeight]);
 
   // ── Preview row ───────────────────────────────────────────
   useEffect(() => {
@@ -135,7 +145,7 @@ export default function CanvasEditor() {
   ];
 
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center p-6 relative" ref={containerRef}>
+    <div className="w-full h-full flex flex-col items-center justify-center p-6 relative overflow-auto" ref={containerRef}>
 
       {/* Beautiful empty state */}
       {!templateImage && (
@@ -146,7 +156,7 @@ export default function CanvasEditor() {
           </div>
 
           <div className="text-center space-y-1.5">
-            <h2 className="text-xl font-bold gradient-text">Start Creating Certificates</h2>
+             <h2 className="text-xl font-bold gradient-text">Start Creating Certificates</h2>
             <p className="text-sm text-muted-foreground max-w-xs leading-relaxed">
               Upload a template image from the left panel and follow the steps below.
             </p>
@@ -155,26 +165,29 @@ export default function CanvasEditor() {
           {/* Step cards */}
           <div className="flex items-start gap-3 mt-2">
             {steps.map(({ n, label }, i) => (
-              <div key={n} className="flex items-start gap-2">
-                <div className="flex flex-col items-center gap-1.5">
-                  <div className="w-7 h-7 rounded-full gradient-primary flex items-center justify-center shadow-md shadow-violet-500/25 text-white text-xs font-bold shrink-0">
-                    {n}
-                  </div>
-                  <p className="text-[11px] text-muted-foreground text-center max-w-[88px] leading-tight">{label}</p>
-                </div>
-                {i < steps.length - 1 && (
-                  <svg className="w-5 h-5 mt-1 text-muted-foreground/40 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                  </svg>
-                )}
-              </div>
+               <div key={n} className="flex items-start gap-2">
+                 <div className="flex flex-col items-center gap-1.5">
+                   <div className="w-7 h-7 rounded-full gradient-primary flex items-center justify-center shadow-md shadow-violet-500/25 text-white text-xs font-bold shrink-0">
+                     {n}
+                   </div>
+                   <p className="text-[11px] text-muted-foreground text-center max-w-[88px] leading-tight">{label}</p>
+                 </div>
+                 {i < steps.length - 1 && (
+                   <svg className="w-5 h-5 mt-1 text-muted-foreground/40 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                   </svg>
+                 )}
+               </div>
             ))}
           </div>
         </div>
       )}
 
       {/* Canvas */}
-      <div className={`shadow-2xl ring-1 ring-border/60 rounded-sm overflow-hidden ${!templateImage ? "hidden" : ""}`}>
+       <div 
+        className={`shadow-2xl ring-1 ring-border/60 rounded-sm bg-white overflow-hidden ${!templateImage ? "hidden" : ""}`}
+        style={{ width: canvasWidth, height: canvasHeight, minWidth: canvasWidth, minHeight: canvasHeight, transform: 'scale(1)', transformOrigin: 'center' }}
+      >
         <canvas ref={canvasRef} />
       </div>
 

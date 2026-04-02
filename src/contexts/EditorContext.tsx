@@ -60,6 +60,8 @@ export interface EditorState {
   redoStack: string[];
   canUndo: boolean;
   canRedo: boolean;
+  canvasWidth: number;
+  canvasHeight: number;
 }
 
 interface EditorContextProps extends EditorState {
@@ -72,6 +74,8 @@ interface EditorContextProps extends EditorState {
   undo: () => void;
   redo: () => void;
   deleteActiveObject: () => void;
+  setCanvasWidth: (width: number) => void;
+  setCanvasHeight: (height: number) => void;
 }
 
 // ─── Context ──────────────────────────────────────────────────────────────────
@@ -87,6 +91,8 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   const [fabricCanvas, setFabricCanvas] = useState<FabricCanvas | null>(null);
   const [activeObject, setActiveObject] = useState<FabricObject | null>(null);
   const [previewRowIndex, setPreviewRowIndex] = useState(0);
+  const [canvasWidth, setCanvasWidth] = useState(800);
+  const [canvasHeight, setCanvasHeight] = useState(600);
 
   const [history, setHistory] = useState<string[]>([]);
   const [redoStack, setRedoStack] = useState<string[]>([]);
@@ -164,6 +170,8 @@ export function EditorProvider({ children }: { children: ReactNode }) {
         redoStack,
         canUndo: history.length > 0,
         canRedo: redoStack.length > 0,
+        canvasWidth,
+        canvasHeight,
         setTemplateImage,
         setExcelData,
         setFabricCanvas,
@@ -173,6 +181,8 @@ export function EditorProvider({ children }: { children: ReactNode }) {
         undo,
         redo,
         deleteActiveObject,
+        setCanvasWidth,
+        setCanvasHeight,
       }}
     >
       {children}

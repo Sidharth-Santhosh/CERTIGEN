@@ -6,7 +6,7 @@ import { useEffect, useState, useCallback } from "react";
 import { FONT_CATEGORIES } from "@/lib/fonts";
 
 export default function SidebarRight() {
-  const { activeObject, fabricCanvas, templateImage, saveHistory } = useEditor();
+  const { activeObject, fabricCanvas, templateImage, saveHistory, canvasWidth, canvasHeight, setCanvasWidth, setCanvasHeight } = useEditor();
   const [fontFamily, setFontFamily] = useState("Arial");
   const [fontSize, setFontSize] = useState(40);
   const [fill, setFill] = useState("#000000");
@@ -43,7 +43,6 @@ export default function SidebarRight() {
     if (key === "underline") setUnderline(value as boolean);
     if (key === "textAlign") setTextAlign(value as string);
   }, [activeObject, fabricCanvas, saveHistory]);
-
   const handleAlignment = useCallback((align: "left" | "center" | "right") => {
     if (!activeObject || !fabricCanvas) return;
     const w = fabricCanvas.width ?? 800;
@@ -111,6 +110,27 @@ export default function SidebarRight() {
               <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
                 Click a text element on the canvas to start customizing it.
               </p>
+            </div>
+            
+            <div className="w-full mt-6 space-y-4 text-left px-2">
+              <div className="space-y-1.5 focus-within:text-primary">
+                <label className={labelClass}>Canvas Width</label>
+                <input 
+                  type="number" 
+                  value={canvasWidth}
+                  onChange={(e) => setCanvasWidth(parseInt(e.target.value) || 800)}
+                  className={controlClass}
+                />
+              </div>
+              <div className="space-y-1.5 focus-within:text-primary">
+                <label className={labelClass}>Canvas Height</label>
+                <input 
+                  type="number" 
+                  value={canvasHeight}
+                  onChange={(e) => setCanvasHeight(parseInt(e.target.value) || 600)}
+                  className={controlClass}
+                />
+              </div>
             </div>
           </div>
         ) : (
