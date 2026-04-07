@@ -4,7 +4,7 @@ import { useEffect, useRef, useMemo, useState } from "react";
 import { useEditor } from "@/contexts/EditorContext";
 import { type FabricObject } from "@/contexts/EditorContext";
 import { Trash2, AlignLeft, AlignCenter, AlignRight, Award } from "lucide-react";
-import { FONT_CATEGORIES } from "@/lib/fonts";
+import FontPicker from "./FontPicker";
 
 function isTextObject(obj: FabricObject): boolean {
   return obj.type === "i-text" || obj.type === "text" || obj.type === "IText";
@@ -112,6 +112,11 @@ export default function CanvasEditor() {
       if (isTextObject(obj)) {
         if (!obj.originalTemplate) obj.originalTemplate = obj.text;
         obj.set("text", fillTemplate(obj.originalTemplate ?? "", row));
+        // Recalculate IText dimensions so long names don't get clipped
+        if (typeof (obj as any).initDimensions === "function") {
+          (obj as any).initDimensions();
+        }
+        obj.setCoords();
       }
     });
     fabricCanvas.renderAll();
@@ -200,17 +205,10 @@ export default function CanvasEditor() {
         >
           <div className="space-y-1.5">
             <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Font Family</label>
-            <select
-              className="w-full border border-input rounded-lg p-1.5 text-xs bg-background text-foreground outline-none focus:ring-1 focus:ring-ring"
+            <FontPicker
               value={(contextMenu.target.fontFamily as string) || "Arial"}
-              onChange={(e) => updateContextProperty("fontFamily", e.target.value)}
-            >
-              {FONT_CATEGORIES.map((cat) => (
-                <optgroup key={cat.label} label={cat.label}>
-                  {cat.fonts.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-                </optgroup>
-              ))}
-            </select>
+              onChange={(font) => updateContextProperty("fontFamily", font)}
+            />
           </div>
 
           <div className="flex items-center gap-2 justify-between">

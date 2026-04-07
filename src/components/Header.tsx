@@ -71,23 +71,72 @@ export default function Header() {
         varRegexMap.forEach((re, v) => { re.lastIndex = 0; t = t.replace(re, row[v] !== undefined ? String(row[v]) : ""); });
         return t;
       };
+
+      // ── Snapshot the current state of every text object before export ──
+      const snapshots = objects
+        .filter((obj) => obj.type === "i-text" || obj.type === "text" || obj.type === "IText")
+        .map((obj) => ({
+          obj,
+          text: (obj as any).text,
+          originalTemplate: (obj as any).originalTemplate,
+          fontFamily: (obj as any).fontFamily,
+          fontSize: (obj as any).fontSize,
+          fill: (obj as any).fill,
+          fontWeight: (obj as any).fontWeight,
+          fontStyle: (obj as any).fontStyle,
+          underline: (obj as any).underline,
+          textAlign: (obj as any).textAlign,
+          left: (obj as any).left,
+          top: (obj as any).top,
+          originX: (obj as any).originX,
+          scaleX: (obj as any).scaleX,
+          scaleY: (obj as any).scaleY,
+        }));
+
       for (let i = 0; i < excelData.length; i++) {
         const row = excelData[i] as Record<string, unknown>;
-        objects.forEach((obj) => {
-          if (obj.type === "i-text" || obj.type === "text" || obj.type === "IText") {
-            if (!obj.originalTemplate) obj.originalTemplate = obj.text;
-            obj.set("text", fill(obj.originalTemplate ?? "", row));
+        snapshots.forEach(({ obj, originalTemplate }) => {
+          if (!obj.originalTemplate) (obj as any).originalTemplate = originalTemplate;
+          obj.set("text", fill((obj as any).originalTemplate ?? "", row));
+          // Recalculate text dimensions so long names render fully
+          if (typeof (obj as any).initDimensions === "function") {
+            (obj as any).initDimensions();
           }
+          (obj as any).setCoords?.();
         });
+
+        // Pre-load all fonts used on this frame before capturing
+        const fontFamilies = Array.from(new Set(
+          snapshots.map(({ obj }) => (obj as any).fontFamily).filter(Boolean)
+        )) as string[];
+        await Promise.all(
+          fontFamilies.map((f) =>
+            document.fonts.load(`40px '${f}'`).catch(() => null)
+          )
+        );
+
         fabricCanvas.renderAll();
         const dataURL = fabricCanvas.toDataURL({ format: "png", quality: 1, multiplier: 2 });
         const b64 = dataURL.replace(/^data:image\/png;base64,/, "");
         zip.file(`${(row["Name"] as string) || (row["name"] as string) || `Certificate_${i + 1}`}.png`, b64, { base64: true });
       }
-      const firstRow = excelData[0] as Record<string, unknown>;
-      objects.forEach((obj) => {
-        if (obj.type === "i-text" || obj.type === "text" || obj.type === "IText")
-          obj.set("text", fill(obj.originalTemplate ?? "", firstRow));
+
+      // ── Restore every text object exactly as it was before export ──
+      snapshots.forEach(({ obj, text, originalTemplate, fontFamily, fontSize, fill: savedFill, fontWeight, fontStyle, underline, textAlign, left, top, originX, scaleX, scaleY }) => {
+        obj.set("text", text);
+        (obj as any).originalTemplate = originalTemplate;
+        obj.set("fontFamily", fontFamily);
+        obj.set("fontSize", fontSize);
+        obj.set("fill", savedFill);
+        obj.set("fontWeight", fontWeight);
+        obj.set("fontStyle", fontStyle);
+        obj.set("underline", underline);
+        obj.set("textAlign", textAlign);
+        obj.set("left", left);
+        obj.set("top", top);
+        obj.set("originX", originX);
+        obj.set("scaleX", scaleX);
+        obj.set("scaleY", scaleY);
       });
       fabricCanvas.renderAll();
       saveAs(await zip.generateAsync({ type: "blob" }), "CertiGen_Export.zip");

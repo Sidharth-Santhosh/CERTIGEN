@@ -114,6 +114,24 @@ export const FONT_CATEGORIES: FontCategory[] = [
       { label: "Teko", value: "Teko" },
     ],
   },
+  {
+    label: "✂  Shabby / Distressed",
+    fonts: [
+      { label: "Special Elite", value: "Special Elite" },
+      { label: "Rye", value: "Rye" },
+      { label: "Creepster", value: "Creepster" },
+      { label: "Metal Mania", value: "Metal Mania" },
+      { label: "Rubik Dirt", value: "Rubik Dirt" },
+      { label: "Rubik Glitch", value: "Rubik Glitch" },
+      { label: "Cabin Sketch", value: "Cabin Sketch" },
+      { label: "Boogaloo", value: "Boogaloo" },
+      { label: "Kranky", value: "Kranky" },
+      { label: "Finger Paint", value: "Finger Paint" },
+      { label: "Indie Flower", value: "Indie Flower" },
+      { label: "Architects Daughter", value: "Architects Daughter" },
+      { label: "Rock Salt", value: "Rock Salt" },
+    ],
+  },
 ];
 
 /** Flat list of every value — useful for Fabric.js font loading, validation, etc. */

@@ -122,7 +122,12 @@ export function EditorProvider({ children }: { children: ReactNode }) {
 
     fabricCanvas.loadFromJSON(JSON.parse(previousJson)).then(() => {
       fabricCanvas.renderAll();
-      setIsProcessingHistory(false);
+      // Re-render after a short delay so custom Google Fonts (async) are
+      // fully painted before the canvas is presented to the user.
+      setTimeout(() => {
+        fabricCanvas.renderAll();
+        setIsProcessingHistory(false);
+      }, 200);
     });
   }, [fabricCanvas, history, isProcessingHistory]);
 
@@ -138,7 +143,10 @@ export function EditorProvider({ children }: { children: ReactNode }) {
 
     fabricCanvas.loadFromJSON(JSON.parse(nextJson)).then(() => {
       fabricCanvas.renderAll();
-      setIsProcessingHistory(false);
+      setTimeout(() => {
+        fabricCanvas.renderAll();
+        setIsProcessingHistory(false);
+      }, 200);
     });
   }, [fabricCanvas, redoStack, isProcessingHistory]);
 

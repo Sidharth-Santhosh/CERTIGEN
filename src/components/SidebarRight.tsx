@@ -1,9 +1,9 @@
 "use client";
 
 import { useEditor } from "@/contexts/EditorContext";
-import { AlignLeft, AlignCenter, AlignRight, Bold, Italic, Underline, Type, MousePointerClick } from "lucide-react";
+import { AlignLeft, AlignCenter, AlignRight, Type, MousePointerClick } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
-import { FONT_CATEGORIES } from "@/lib/fonts";
+import FontPicker from "./FontPicker";
 
 export default function SidebarRight() {
   const { activeObject, fabricCanvas, templateImage, saveHistory, canvasWidth, canvasHeight, setCanvasWidth, setCanvasHeight } = useEditor();
@@ -14,6 +14,10 @@ export default function SidebarRight() {
   const [fontStyle, setFontStyle] = useState("normal");
   const [underline, setUnderline] = useState(false);
   const [textAlign, setTextAlign] = useState("left");
+  const [useGradient, setUseGradient] = useState(false);
+  const [gradColor1, setGradColor1] = useState("#7c3aed");
+  const [gradColor2, setGradColor2] = useState("#ec4899");
+  const [gradDir, setGradDir] = useState<"h" | "v" | "d">("h");
 
   const isTextObj = activeObject &&
     (activeObject.type === "i-text" || activeObject.type === "text" || activeObject.type === "IText");
@@ -42,6 +46,39 @@ export default function SidebarRight() {
     if (key === "fontStyle") setFontStyle(value as string);
     if (key === "underline") setUnderline(value as boolean);
     if (key === "textAlign") setTextAlign(value as string);
+  }, [activeObject, fabricCanvas, saveHistory]);
+
+  const applyGradient = useCallback(async (c1: string, c2: string, dir: "h" | "v" | "d") => {
+    if (!activeObject || !fabricCanvas) return;
+    const fabricModule = await import("fabric");
+    const fabric = (fabricModule as any).fabric || fabricModule;
+    const ao = activeObject as any;
+    const w = (ao.width ?? 200) * (ao.scaleX ?? 1);
+    const h = (ao.height ?? 50) * (ao.scaleY ?? 1);
+    const coords =
+      dir === "h" ? { x1: 0, y1: 0, x2: w, y2: 0 } :
+      dir === "v" ? { x1: 0, y1: 0, x2: 0, y2: h } :
+                   { x1: 0, y1: 0, x2: w, y2: h };
+    const gradient = new fabric.Gradient({
+      type: "linear",
+      gradientUnits: "pixels",
+      coords,
+      colorStops: [
+        { offset: 0, color: c1 },
+        { offset: 1, color: c2 },
+      ],
+    });
+    activeObject.set("fill", gradient);
+    fabricCanvas.requestRenderAll();
+    saveHistory();
+  }, [activeObject, fabricCanvas, saveHistory]);
+
+  const removeFill = useCallback((color: string) => {
+    if (!activeObject || !fabricCanvas) return;
+    activeObject.set("fill", color);
+    fabricCanvas.requestRenderAll();
+    saveHistory();
+    setFill(color);
   }, [activeObject, fabricCanvas, saveHistory]);
   const handleAlignment = useCallback((align: "left" | "center" | "right") => {
     if (!activeObject || !fabricCanvas) return;
@@ -142,15 +179,10 @@ export default function SidebarRight() {
               <p className="section-label">Typography</p>
               <div className="space-y-1.5">
                 <label className={labelClass}>Font Family</label>
-                <select className={controlClass} value={fontFamily} onChange={(e) => updateProperty("fontFamily", e.target.value)}>
-                  {FONT_CATEGORIES.map((cat) => (
-                    <optgroup key={cat.label} label={cat.label}>
-                      {cat.fonts.map((f) => (
-                        <option key={f.value} value={f.value}>{f.label}</option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                <FontPicker
+                  value={fontFamily}
+                  onChange={(f) => updateProperty("fontFamily", f)}
+                />
               </div>
 
               <div className="flex gap-3">
@@ -173,17 +205,123 @@ export default function SidebarRight() {
               </div>
             </div>
 
-            {/* Color */}
-            <div className="space-y-1.5">
-              <label className={labelClass}>Color</label>
-              <div className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-input bg-background">
-                <div className="relative shrink-0">
-                  <div className="w-7 h-7 rounded-md border border-border shadow-sm" style={{ background: fill }} />
-                  <input type="color" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                    value={fill} onChange={(e) => updateProperty("fill", e.target.value)} />
+            {/* Color / Gradient */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className={labelClass}>Color</label>
+                {/* Solid / Gradient toggle */}
+                <div className="flex items-center gap-1 p-0.5 rounded-lg border border-border bg-muted/30">
+                  <button
+                    onClick={() => { setUseGradient(false); removeFill(fill); }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-all ${
+                      !useGradient ? "gradient-primary text-white shadow-sm" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >Solid</button>
+                  <button
+                    onClick={() => { setUseGradient(true); applyGradient(gradColor1, gradColor2, gradDir); }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-all ${
+                      useGradient ? "gradient-primary text-white shadow-sm" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >Gradient</button>
                 </div>
-                <span className="text-xs font-mono uppercase text-foreground flex-1">{fill}</span>
               </div>
+
+              {!useGradient ? (
+                /* Solid color picker */
+                <div className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-input bg-background">
+                  <div className="relative shrink-0">
+                    <div className="w-7 h-7 rounded-md border border-border shadow-sm" style={{ background: fill }} />
+                    <input type="color" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      value={fill} onChange={(e) => updateProperty("fill", e.target.value)} />
+                  </div>
+                  <span className="text-xs font-mono uppercase text-foreground flex-1">{fill}</span>
+                </div>
+              ) : (
+                /* Gradient builder */
+                <div className="space-y-2.5 p-3 rounded-xl border border-border bg-muted/20">
+                  {/* Preview bar */}
+                  <div
+                    className="w-full h-7 rounded-lg shadow-sm border border-border"
+                    style={{
+                      background:
+                        gradDir === "h" ? `linear-gradient(to right, ${gradColor1}, ${gradColor2})` :
+                        gradDir === "v" ? `linear-gradient(to bottom, ${gradColor1}, ${gradColor2})` :
+                                         `linear-gradient(135deg, ${gradColor1}, ${gradColor2})`,
+                    }}
+                  />
+
+                  {/* Color stops */}
+                  <div className="flex gap-2">
+                    <div className="flex-1 space-y-1">
+                      <span className="text-[9px] font-bold tracking-widest uppercase text-muted-foreground">Start</span>
+                      <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-input bg-background">
+                        <div className="relative shrink-0">
+                          <div className="w-5 h-5 rounded border border-border" style={{ background: gradColor1 }} />
+                          <input type="color" className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                            value={gradColor1}
+                            onChange={(e) => { setGradColor1(e.target.value); applyGradient(e.target.value, gradColor2, gradDir); }} />
+                        </div>
+                        <span className="text-[10px] font-mono text-foreground">{gradColor1.toUpperCase()}</span>
+                      </div>
+                    </div>
+                    <div className="flex-1 space-y-1">
+                      <span className="text-[9px] font-bold tracking-widest uppercase text-muted-foreground">End</span>
+                      <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-input bg-background">
+                        <div className="relative shrink-0">
+                          <div className="w-5 h-5 rounded border border-border" style={{ background: gradColor2 }} />
+                          <input type="color" className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                            value={gradColor2}
+                            onChange={(e) => { setGradColor2(e.target.value); applyGradient(gradColor1, e.target.value, gradDir); }} />
+                        </div>
+                        <span className="text-[10px] font-mono text-foreground">{gradColor2.toUpperCase()}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Direction */}
+                  <div className="space-y-1">
+                    <span className="text-[9px] font-bold tracking-widest uppercase text-muted-foreground">Direction</span>
+                    <div className="flex gap-1.5">
+                      {(["h", "v", "d"] as const).map((d) => (
+                        <button
+                          key={d}
+                          onClick={() => { setGradDir(d); applyGradient(gradColor1, gradColor2, d); }}
+                          className={`flex-1 py-1 rounded-md text-[10px] font-bold tracking-wide transition-all ${
+                            gradDir === d ? "gradient-primary text-white shadow-sm" : "bg-background border border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {d === "h" ? "→ Horiz" : d === "v" ? "↓ Vert" : "↘ Diag"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Preset gradients */}
+                  <div className="space-y-1">
+                    <span className="text-[9px] font-bold tracking-widest uppercase text-muted-foreground">Presets</span>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[
+                        { c1: "#7c3aed", c2: "#ec4899", label: "Violet" },
+                        { c1: "#f59e0b", c2: "#ef4444", label: "Flame" },
+                        { c1: "#10b981", c2: "#3b82f6", label: "Ocean" },
+                        { c1: "#1e293b", c2: "#475569", label: "Slate" },
+                        { c1: "#d97706", c2: "#b45309", label: "Gold" },
+                        { c1: "#ec4899", c2: "#f97316", label: "Sunset" },
+                        { c1: "#06b6d4", c2: "#8b5cf6", label: "Sky" },
+                        { c1: "#ffffff", c2: "#cbd5e1", label: "Pearl" },
+                      ].map(({ c1, c2, label }) => (
+                        <button
+                          key={label}
+                          title={label}
+                          onClick={() => { setGradColor1(c1); setGradColor2(c2); applyGradient(c1, c2, gradDir); }}
+                          className="h-5 rounded border border-border hover:scale-110 transition-transform shadow-sm"
+                          style={{ background: `linear-gradient(to right, ${c1}, ${c2})` }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Style toggles */}
