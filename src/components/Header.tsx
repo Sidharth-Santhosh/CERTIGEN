@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Download, Undo, Redo, Loader2, Moon, Sun, FileImage, FileText, CloudCheck, AlertCircle, RotateCcw } from "lucide-react";
 import Image from "next/image";
 import { useEditor, getObjectKey } from "@/contexts/EditorContext";
@@ -15,18 +15,19 @@ export default function Header() {
   const {
     fabricCanvas, excelData, templateImage,
     undo, redo, canUndo, canRedo, history, redoStack,
-    activeObject, deleteActiveObject, rowStyles, rowTexts,
+    activeObject, deleteActiveObject, duplicateActiveObject, saveHistory, rowStyles, rowTexts,
     previewRowIndex, totalParticipants, getParticipantName,
     autoSaveStatus, lastSavedAt, resetProject,
   } = useEditor();
 
   const [confirmReset, setConfirmReset] = useState(false);
+  const nudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Global keyboard shortcuts ────────────────────────────────────────────
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement).isContentEditable) return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement).isContentEditable) return;
 
       if (fabricCanvas) {
         const active = (fabricCanvas as any).getActiveObject();
@@ -35,24 +36,58 @@ export default function Header() {
         }
       }
 
-      if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "z") {
+      const mod = e.ctrlKey || e.metaKey;
+
+      if (mod && !e.shiftKey && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (canUndo) undo();
       } else if (
-        (e.ctrlKey && e.key.toLowerCase() === "y") ||
-        (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "z")
+        (mod && e.key.toLowerCase() === "y") ||
+        (mod && e.shiftKey && e.key.toLowerCase() === "z")
       ) {
         e.preventDefault();
         if (canRedo) redo();
+      } else if (mod && e.key.toLowerCase() === "d") {
+        if (activeObject) {
+          e.preventDefault();
+          duplicateActiveObject();
+        }
       } else if (e.key === "Delete" || e.key === "Backspace") {
         if (activeObject) {
           e.preventDefault();
           deleteActiveObject();
         }
+      } else if (
+        activeObject &&
+        fabricCanvas &&
+        (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight")
+      ) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+        const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+
+        activeObject.set({
+          left: (activeObject.left ?? 0) + dx,
+          top: (activeObject.top ?? 0) + dy,
+        });
+        activeObject.setCoords();
+        fabricCanvas.requestRenderAll();
+
+        if (nudgeTimerRef.current) clearTimeout(nudgeTimerRef.current);
+        nudgeTimerRef.current = setTimeout(() => {
+          saveHistory();
+        }, 250);
       }
     },
-    [undo, redo, canUndo, canRedo, fabricCanvas, activeObject, deleteActiveObject]
+    [undo, redo, canUndo, canRedo, fabricCanvas, activeObject, deleteActiveObject, duplicateActiveObject, saveHistory]
   );
+
+  useEffect(() => {
+    return () => {
+      if (nudgeTimerRef.current) clearTimeout(nudgeTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     window.addEventListener("keydown", handleKeyDown);
@@ -136,7 +171,7 @@ export default function Header() {
       img.onerror = (err) => reject(err);
     });
     if ("decode" in img) {
-      try { await img.decode(); } catch {}
+      try { await img.decode(); } catch { }
     }
 
     const naturalWidth = img.naturalWidth || img.width || 800;
@@ -388,13 +423,12 @@ export default function Header() {
                   ? `Last auto-saved at ${new Date(lastSavedAt).toLocaleTimeString()}`
                   : "Auto-saving workspace locally"
               }
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
-                autoSaveStatus === "error"
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors ${autoSaveStatus === "error"
                   ? "border-destructive/30 bg-destructive/10 text-destructive"
                   : autoSaveStatus === "saving"
-                  ? "border-border bg-muted/40 text-muted-foreground"
-                  : "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-              }`}
+                    ? "border-border bg-muted/40 text-muted-foreground"
+                    : "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                }`}
             >
               {autoSaveStatus === "saving" ? (
                 <Loader2 size={12} className="animate-spin" />
@@ -407,8 +441,8 @@ export default function Header() {
                 {autoSaveStatus === "saving"
                   ? "Saving..."
                   : autoSaveStatus === "error"
-                  ? "Save failed"
-                  : "Auto-saved"}
+                    ? "Save failed"
+                    : "Auto-saved"}
               </span>
             </div>
 

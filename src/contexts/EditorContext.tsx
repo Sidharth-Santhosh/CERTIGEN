@@ -49,6 +49,8 @@ export interface FabricCanvas {
   dispose: () => void;
   on: (event: string, handler: (e: any) => void) => void;
   toDataURL: (opts: { format: string; quality: number; multiplier: number }) => string;
+  getZoom?: () => number;
+  setViewportTransform?: (vpt: number[]) => void;
 }
 
 export interface FabricObject {
@@ -77,6 +79,7 @@ export interface FabricObject {
   setCoords: () => void;
   getCenterPoint: () => { x: number; y: number };
   setPositionByOrigin: (point: { x: number; y: number }, ...origins: string[]) => void;
+  clone?: (propertiesToInclude?: string[]) => Promise<FabricObject>;
 }
 
 export function getObjectKey(obj: FabricObject): string {
@@ -129,6 +132,7 @@ interface EditorContextProps extends EditorState {
   undo: () => void;
   redo: () => void;
   deleteActiveObject: () => void;
+  duplicateActiveObject: () => Promise<void>;
   updateCurrentRowField: (key: string, value: unknown) => void;
   clearPendingRestore: () => void;
   notifyCanvasChanged: () => void;
@@ -525,6 +529,26 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     notifyCanvasChanged();
   }, [fabricCanvas, activeObject, saveHistory, notifyCanvasChanged]);
 
+  const duplicateActiveObject = useCallback(async () => {
+    if (!fabricCanvas || !activeObject || !activeObject.clone) return;
+    const cloned = await activeObject.clone(["originalTemplate", "id", "baseStyle"]);
+    cloned.id = `obj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    cloned.originalTemplate = activeObject.originalTemplate ?? activeObject.text ?? "";
+    if (activeObject.baseStyle) {
+      cloned.baseStyle = { ...activeObject.baseStyle };
+    }
+    cloned.set({
+      left: (activeObject.left ?? 0) + 24,
+      top: (activeObject.top ?? 0) + 24,
+    });
+    cloned.setCoords();
+    fabricCanvas.add(cloned);
+    fabricCanvas.setActiveObject(cloned);
+    setActiveObject(cloned);
+    fabricCanvas.requestRenderAll();
+    saveHistory();
+  }, [fabricCanvas, activeObject, saveHistory]);
+
   const setExcelData = useCallback((data: ExcelRow[], vars: string[]) => {
     setExcelDataState(data);
     setVariables(vars);
@@ -682,6 +706,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
         undo,
         redo,
         deleteActiveObject,
+        duplicateActiveObject,
         updateCurrentRowField,
         clearPendingRestore,
         notifyCanvasChanged,

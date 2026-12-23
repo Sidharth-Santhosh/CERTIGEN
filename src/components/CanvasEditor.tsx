@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useEditor, getObjectKey, type PendingRestoreState } from "@/contexts/EditorContext";
 import { type FabricObject } from "@/contexts/EditorContext";
-import { Trash2, AlignLeft, AlignCenter, AlignRight, Award, ChevronLeft, ChevronRight, UserPlus, Loader2 } from "lucide-react";
+import { Trash2, AlignLeft, AlignCenter, AlignRight, Award, ChevronLeft, ChevronRight, UserPlus, Loader2, ZoomIn, ZoomOut, Maximize2, Hand, Copy, HelpCircle } from "lucide-react";
 import { loadFontForCanvas } from "@/lib/fonts";
 import { fillTemplateVars } from "@/lib/template";
 import { rescaleSerializedObjects } from "@/lib/projectStorage";
@@ -24,13 +24,30 @@ export default function CanvasEditor() {
     rowTexts, updateRowText, addNextParticipant, deleteParticipant,
     totalParticipants, getParticipantName,
     pendingRestore, clearPendingRestore, notifyCanvasChanged, isRestoring,
+    duplicateActiveObject,
   } = useEditor();
 
   const [contextMenu, setContextMenu] = useState<{
     x: number; y: number; visible: boolean; target: FabricObject;
   } | null>(null);
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [isPanMode, setIsPanMode] = useState(false);
+  const [isSpacePanning, setIsSpacePanning] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
 
   const loadedImageUrlRef = useRef<string | null>(null);
+  const bgNaturalSizeRef = useRef<{ width: number; height: number } | null>(null);
+  const fabricLibRef = useRef<any>(null);
+  const snapGuidesRef = useRef<{ x: number[]; y: number[] }>({ x: [], y: [] });
+  const isPanModeRef = useRef(isPanMode);
+  useEffect(() => { isPanModeRef.current = isPanMode; }, [isPanMode]);
+  const isSpacePanningRef = useRef(isSpacePanning);
+  useEffect(() => { isSpacePanningRef.current = isSpacePanning; }, [isSpacePanning]);
+  const panDragRef = useRef<{ active: boolean; lastX: number; lastY: number }>({
+    active: false,
+    lastX: 0,
+    lastY: 0,
+  });
 
   const saveHistoryRef = useRef(saveHistory);
   useEffect(() => { saveHistoryRef.current = saveHistory; }, [saveHistory]);
@@ -157,6 +174,7 @@ export default function CanvasEditor() {
     import("fabric").then((fabricModule: any) => {
       if (isDisposed) return;
       const fabric = fabricModule.fabric || fabricModule;
+      fabricLibRef.current = fabric;
       canvas = new fabric.Canvas(canvasRef.current, {
         width: containerRef.current?.clientWidth || 800,
         height: containerRef.current?.clientHeight || 600,
@@ -169,7 +187,109 @@ export default function CanvasEditor() {
       canvas.on("selection:cleared",  ()        => { setActiveObject(null); setContextMenu(null); });
       canvas.on("object:added",      ()        => { if (!pendingRestoreRef.current) notifyCanvasChangedRef.current(); });
       canvas.on("object:removed",    ()        => { if (!pendingRestoreRef.current) notifyCanvasChangedRef.current(); });
-      canvas.on("object:modified",    ()        => { saveHistoryRef.current(); canvas.renderAll(); });
+
+      canvas.on("object:moving", (e: any) => {
+        const target = e.target;
+        if (!target) return;
+        const zoom = canvas.getZoom?.() || 1;
+        const threshold = 6 / zoom;
+        const canvasWidth = canvas.width || 800;
+        const canvasHeight = canvas.height || 600;
+        const center = target.getCenterPoint();
+
+        const xTargets: number[] = [canvasWidth / 2];
+        const yTargets: number[] = [canvasHeight / 2];
+
+        canvas.getObjects().forEach((other: any) => {
+          if (other === target || !isTextObject(other)) return;
+          const otherCenter = other.getCenterPoint();
+          xTargets.push(otherCenter.x);
+          yTargets.push(otherCenter.y);
+        });
+
+        let snapX: number | null = null;
+        let bestDx = threshold + 1;
+        for (const tx of xTargets) {
+          const dx = Math.abs(center.x - tx);
+          if (dx < bestDx) {
+            bestDx = dx;
+            snapX = tx;
+          }
+        }
+
+        let snapY: number | null = null;
+        let bestDy = threshold + 1;
+        for (const ty of yTargets) {
+          const dy = Math.abs(center.y - ty);
+          if (dy < bestDy) {
+            bestDy = dy;
+            snapY = ty;
+          }
+        }
+
+        if (snapX !== null || snapY !== null) {
+          const finalX = snapX !== null ? snapX : center.x;
+          const finalY = snapY !== null ? snapY : center.y;
+          target.setPositionByOrigin(new fabric.Point(finalX, finalY), "center", "center");
+          target.setCoords();
+        }
+
+        snapGuidesRef.current = {
+          x: snapX !== null ? [snapX] : [],
+          y: snapY !== null ? [snapY] : [],
+        };
+      });
+
+      canvas.on("after:render", () => {
+        const { x, y } = snapGuidesRef.current;
+        if (x.length === 0 && y.length === 0) return;
+        const ctx = canvas.getContext();
+        if (!ctx) return;
+
+        const vpt = canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+        const z = vpt[0] || 1;
+        const w = canvas.width || 800;
+        const h = canvas.height || 600;
+
+        ctx.save();
+        ctx.transform(vpt[0], vpt[1], vpt[2], vpt[3], vpt[4], vpt[5]);
+        ctx.strokeStyle = "#8b5cf6";
+        ctx.lineWidth = 1.25 / z;
+        ctx.setLineDash([5 / z, 4 / z]);
+
+        x.forEach((gx) => {
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, h);
+          ctx.stroke();
+        });
+        y.forEach((gy) => {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(w, gy);
+          ctx.stroke();
+        });
+
+        ctx.restore();
+      });
+
+      canvas.on("object:modified", () => {
+        snapGuidesRef.current = { x: [], y: [] };
+        saveHistoryRef.current();
+        canvas.renderAll();
+      });
+
+      canvas.on("mouse:wheel", (opt: any) => {
+        const evt = opt.e as WheelEvent;
+        if (!evt.ctrlKey && !evt.metaKey) return;
+        evt.preventDefault();
+        evt.stopPropagation();
+
+        let nextZoom = (canvas.getZoom?.() || 1) * (0.999 ** evt.deltaY);
+        nextZoom = Math.min(3, Math.max(0.5, nextZoom));
+        canvas.zoomToPoint(new fabric.Point(evt.offsetX, evt.offsetY), nextZoom);
+        setZoomLevel(nextZoom);
+      });
       
       canvas.on("text:editing:entered", (e: any) => {
         const target = e.target;
@@ -224,14 +344,49 @@ export default function CanvasEditor() {
       });
 
       canvas.on("mouse:down", (e: any) => {
-        if (e.e.button === 2 || e.button === 3) {
-          e.e.preventDefault();
+        const evt = e.e as MouseEvent;
+        if (evt.button === 1 || isPanModeRef.current || isSpacePanningRef.current) {
+          evt.preventDefault();
+          panDragRef.current = { active: true, lastX: evt.clientX, lastY: evt.clientY };
+          canvas.selection = false;
+          canvas.defaultCursor = "grabbing";
+          setContextMenu(null);
+          return;
+        }
+
+        if (evt.button === 2 || e.button === 3) {
+          evt.preventDefault();
           if (e.target && isTextObject(e.target)) {
             canvas.setActiveObject(e.target);
             setActiveObject(e.target);
-            setContextMenu({ x: e.e.clientX, y: e.e.clientY, visible: true, target: e.target });
+            const clampedX = Math.max(12, Math.min(evt.clientX, window.innerWidth - 236));
+            const clampedY = Math.max(12, Math.min(evt.clientY, window.innerHeight - 290));
+            setContextMenu({ x: clampedX, y: clampedY, visible: true, target: e.target });
           } else { setContextMenu(null); }
         } else { setContextMenu(null); }
+      });
+
+      canvas.on("mouse:move", (e: any) => {
+        if (!panDragRef.current.active) return;
+        const evt = e.e as MouseEvent;
+        const vpt = [...(canvas.viewportTransform || [1, 0, 0, 1, 0, 0])];
+        vpt[4] += evt.clientX - panDragRef.current.lastX;
+        vpt[5] += evt.clientY - panDragRef.current.lastY;
+        canvas.setViewportTransform(vpt);
+        panDragRef.current.lastX = evt.clientX;
+        panDragRef.current.lastY = evt.clientY;
+      });
+
+      canvas.on("mouse:up", () => {
+        if (panDragRef.current.active) {
+          panDragRef.current.active = false;
+          canvas.selection = !isPanModeRef.current && !isSpacePanningRef.current;
+          canvas.defaultCursor = isPanModeRef.current || isSpacePanningRef.current ? "grab" : "default";
+        }
+        if (snapGuidesRef.current.x.length > 0 || snapGuidesRef.current.y.length > 0) {
+          snapGuidesRef.current = { x: [], y: [] };
+          canvas.requestRenderAll();
+        }
       });
     });
     return () => { isDisposed = true; canvas?.dispose(); };
@@ -240,7 +395,10 @@ export default function CanvasEditor() {
   // ── Background image & pending restore ────────────────────
   useEffect(() => {
     if (!fabricCanvas || !templateImage || !containerRef.current) {
-      if (!templateImage) loadedImageUrlRef.current = null;
+      if (!templateImage) {
+        loadedImageUrlRef.current = null;
+        bgNaturalSizeRef.current = null;
+      }
       return;
     }
 
@@ -249,11 +407,17 @@ export default function CanvasEditor() {
       const fabric = fabricModule.fabric || fabricModule;
       fabric.Image.fromURL(templateImage).then((img: any) => {
         if (cancelled || !containerRef.current || !fabricCanvas) return;
+        const natW = img.width || 1;
+        const natH = img.height || 1;
+        bgNaturalSizeRef.current = { width: natW, height: natH };
+
         const scale = Math.min(
-          (containerRef.current.clientWidth  - 48) / (img.width  || 1),
-          (containerRef.current.clientHeight - 48) / (img.height || 1)
+          (containerRef.current.clientWidth  - 48) / natW,
+          (containerRef.current.clientHeight - 48) / natH
         );
-        fabricCanvas.setDimensions({ width: (img.width || 1) * scale, height: (img.height || 1) * scale });
+        fabricCanvas.setDimensions({ width: natW * scale, height: natH * scale });
+        fabricCanvas.setViewportTransform?.([1, 0, 0, 1, 0, 0]);
+        setZoomLevel(1);
         img.set({ scaleX: scale, scaleY: scale, originX: "left", originY: "top" });
         fabricCanvas.backgroundImage = img;
         loadedImageUrlRef.current = templateImage;
@@ -267,6 +431,122 @@ export default function CanvasEditor() {
 
     return () => { cancelled = true; };
   }, [templateImage, fabricCanvas, restoreObjectsToCanvas]);
+
+  // ── Responsive container resize ───────────────────────────
+  useEffect(() => {
+    if (!containerRef.current || !fabricCanvas) return;
+    const container = containerRef.current;
+
+    const observer = new ResizeObserver(() => {
+      const nat = bgNaturalSizeRef.current;
+      const bg = fabricCanvas.backgroundImage;
+      if (!nat || !bg || !templateImage) return;
+
+      const scale = Math.min(
+        (container.clientWidth - 48) / nat.width,
+        (container.clientHeight - 48) / nat.height
+      );
+      if (scale <= 0) return;
+
+      const newW = nat.width * scale;
+      const newH = nat.height * scale;
+      const oldW = fabricCanvas.width || newW;
+      const oldH = fabricCanvas.height || newH;
+
+      if (Math.abs(newW - oldW) < 2 && Math.abs(newH - oldH) < 2) return;
+
+      const rx = newW / oldW;
+      const ry = newH / oldH;
+
+      bg.set({ scaleX: scale, scaleY: scale });
+      fabricCanvas.setDimensions({ width: newW, height: newH });
+
+      fabricCanvas.getObjects().forEach((obj) => {
+        if (!isTextObject(obj)) return;
+        const nextSize = Math.max(8, Math.round(((obj.fontSize || 40) * ry) * 100) / 100);
+        obj.set({
+          left: (obj.left ?? 0) * rx,
+          top: (obj.top ?? 0) * ry,
+          fontSize: nextSize,
+        });
+        if (obj.baseStyle && typeof obj.baseStyle.fontSize === "number") {
+          obj.baseStyle.fontSize = Math.max(8, Math.round((obj.baseStyle.fontSize * ry) * 100) / 100);
+        }
+        obj.setCoords();
+      });
+
+      fabricCanvas.requestRenderAll();
+    });
+
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [fabricCanvas, templateImage]);
+
+  // ── Zoom / Pan / Escape helpers ───────────────────────────
+  const applyZoom = useCallback((nextZoom: number) => {
+    if (!fabricCanvas || !fabricLibRef.current) return;
+    const clamped = Math.min(3, Math.max(0.5, Math.round(nextZoom * 100) / 100));
+    const center = new fabricLibRef.current.Point(
+      (fabricCanvas.width || 800) / 2,
+      (fabricCanvas.height || 600) / 2
+    );
+    (fabricCanvas as any).zoomToPoint(center, clamped);
+    setZoomLevel(clamped);
+  }, [fabricCanvas]);
+
+  const resetZoomAndPan = useCallback(() => {
+    if (!fabricCanvas) return;
+    fabricCanvas.setViewportTransform?.([1, 0, 0, 1, 0, 0]);
+    setZoomLevel(1);
+    setIsPanMode(false);
+    fabricCanvas.requestRenderAll();
+  }, [fabricCanvas]);
+
+  useEffect(() => {
+    if (!fabricCanvas) return;
+    const canvasAny = fabricCanvas as any;
+    const activePan = isPanMode || isSpacePanning;
+    canvasAny.selection = !activePan;
+    canvasAny.defaultCursor = activePan ? "grab" : "default";
+    fabricCanvas.requestRenderAll();
+  }, [fabricCanvas, isPanMode, isSpacePanning]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      const inInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement)?.isContentEditable;
+      const activeObj = (fabricCanvas as any)?.getActiveObject?.();
+      const isEditingText = Boolean(activeObj && activeObj.isEditing);
+
+      if (e.key === "Escape") {
+        setContextMenu(null);
+        setShowShortcuts(false);
+      }
+
+      if (!inInput && !isEditingText && e.code === "Space" && templateImage) {
+        e.preventDefault();
+        setIsSpacePanning(true);
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key === "0" && templateImage) {
+        e.preventDefault();
+        resetZoomAndPan();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        setIsSpacePanning(false);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [fabricCanvas, templateImage, resetZoomAndPan]);
 
   // Handle preset/restore triggered while the exact same templateImage is already loaded
   useEffect(() => {
@@ -460,6 +740,105 @@ export default function CanvasEditor() {
         <canvas ref={canvasRef} />
       </div>
 
+      {/* Floating Zoom, Pan & Shortcuts Toolbar (Top-Right) */}
+      {templateImage && (
+        <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2">
+          <div className="flex items-center gap-1 bg-card/95 backdrop-blur-md border border-border/80 px-2 py-1.5 rounded-xl shadow-lg shadow-black/15 text-card-foreground">
+            <button
+              type="button"
+              onClick={() => setIsPanMode((prev) => !prev)}
+              title="Pan mode (or hold Space + drag)"
+              className={`p-1.5 rounded-lg transition-colors ${
+                isPanMode || isSpacePanning
+                  ? "gradient-primary text-white shadow-sm"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
+              }`}
+            >
+              <Hand size={14} />
+            </button>
+
+            <div className="h-4 w-px bg-border mx-0.5" />
+
+            <button
+              type="button"
+              onClick={() => applyZoom(zoomLevel - 0.15)}
+              disabled={zoomLevel <= 0.5}
+              title="Zoom out (Ctrl + Scroll)"
+              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-30"
+            >
+              <ZoomOut size={14} />
+            </button>
+
+            <button
+              type="button"
+              onClick={resetZoomAndPan}
+              title="Reset zoom & pan to Fit (Ctrl + 0)"
+              className="px-2 py-1 rounded-lg text-[11px] font-mono font-semibold text-foreground hover:bg-muted transition-colors min-w-[46px] text-center"
+            >
+              {Math.round(zoomLevel * 100)}%
+            </button>
+
+            <button
+              type="button"
+              onClick={() => applyZoom(zoomLevel + 0.15)}
+              disabled={zoomLevel >= 3}
+              title="Zoom in (Ctrl + Scroll)"
+              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-30"
+            >
+              <ZoomIn size={14} />
+            </button>
+
+            <button
+              type="button"
+              onClick={resetZoomAndPan}
+              title="Fit to screen (Ctrl + 0)"
+              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            >
+              <Maximize2 size={13} />
+            </button>
+
+            <div className="h-4 w-px bg-border mx-0.5" />
+
+            <button
+              type="button"
+              onClick={() => setShowShortcuts((prev) => !prev)}
+              title="Canvas keyboard shortcuts"
+              className={`p-1.5 rounded-lg transition-colors ${
+                showShortcuts
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
+              }`}
+            >
+              <HelpCircle size={14} />
+            </button>
+          </div>
+
+          {showShortcuts && (
+            <div className="bg-card/95 backdrop-blur-md border border-border rounded-xl shadow-2xl p-3 w-60 text-xs space-y-1.5 animate-fade-up">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-primary mb-1">
+                Canvas Shortcuts
+              </p>
+              {[
+                ["Arrow Keys", "Nudge 1px"],
+                ["Shift + Arrows", "Nudge 10px"],
+                ["Ctrl + D", "Duplicate text"],
+                ["Space + Drag", "Pan canvas"],
+                ["Ctrl + Wheel", "Zoom in / out"],
+                ["Ctrl + 0", "Reset view"],
+                ["Ctrl + Z / Y", "Undo / Redo"],
+              ].map(([key, desc]) => (
+                <div key={key} className="flex items-center justify-between text-[11px]">
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-muted text-foreground border border-border">
+                    {key}
+                  </span>
+                  <span className="text-muted-foreground">{desc}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Floating Participant Navigation Bar */}
       {templateImage && (
         <div className="absolute bottom-5 z-20 flex items-center gap-2 bg-card/95 backdrop-blur-md border border-border/80 px-3.5 py-2 rounded-2xl shadow-2xl shadow-black/25 text-card-foreground animate-fade-up">
@@ -559,6 +938,19 @@ export default function CanvasEditor() {
           </div>
 
           <div className="h-px bg-border" />
+
+          <button
+            onClick={async () => {
+              fabricCanvas?.setActiveObject(contextMenu.target);
+              setActiveObject(contextMenu.target);
+              setContextMenu(null);
+              await duplicateActiveObject();
+            }}
+            className="flex items-center gap-2 px-2 py-1.5 text-sm text-foreground hover:bg-muted rounded-lg w-full text-left transition-colors font-medium"
+          >
+            <Copy size={13} />
+            Duplicate
+          </button>
 
           <button
             onClick={() => { deleteActiveObject(); setContextMenu(null); }}
