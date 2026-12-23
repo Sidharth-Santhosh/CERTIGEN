@@ -62,6 +62,7 @@ export const FONT_CATEGORIES: FontCategory[] = [
       { label: "Bodoni Moda", value: "Bodoni Moda" },
       { label: "Fraunces", value: "Fraunces" },
       { label: "Cardo", value: "Cardo" },
+      { label: "Lancelot", value: "Lancelot" },
     ],
   },
   {
@@ -80,16 +81,18 @@ export const FONT_CATEGORIES: FontCategory[] = [
   {
     label: "✍  Handwriting / Script",
     fonts: [
+      { label: "Alex Brush", value: "Alex Brush" },
       { label: "Great Vibes", value: "Great Vibes" },
       { label: "Dancing Script", value: "Dancing Script" },
+      { label: "Caveat", value: "Caveat" },
       { label: "Sacramento", value: "Sacramento" },
       { label: "Allura", value: "Allura" },
-      { label: "Alex Brush", value: "Alex Brush" },
       { label: "Pinyon Script", value: "Pinyon Script" },
       { label: "Satisfy", value: "Satisfy" },
       { label: "Parisienne", value: "Parisienne" },
       { label: "Tangerine", value: "Tangerine" },
       { label: "Kaushan Script", value: "Kaushan Script" },
+      { label: "Marck Script", value: "Marck Script" },
       { label: "Mr Dafoe", value: "Mr Dafoe" },
       { label: "Hurricane", value: "Hurricane" },
       { label: "Italianno", value: "Italianno" },
@@ -120,3 +123,36 @@ export const FONT_CATEGORIES: FontCategory[] = [
 export const ALL_FONT_VALUES = FONT_CATEGORIES.flatMap((cat) =>
   cat.fonts.map((f) => f.value)
 );
+
+/**
+ * Ensures a font is fully loaded by the browser before Fabric.js renders it.
+ * Uses document.fonts API.
+ */
+export async function loadFontForCanvas(
+  fontFamily: string,
+  fontWeight: string | number = "normal",
+  fontStyle: string = "normal"
+): Promise<boolean> {
+  if (typeof window === "undefined" || !document.fonts) return true;
+
+  const systemFonts = ["Arial", "Times New Roman", "Georgia", "Courier New", "Verdana", "Impact", "Helvetica"];
+  if (systemFonts.includes(fontFamily)) return true;
+
+  const fontSpec = `${fontStyle} ${fontWeight} 16px "${fontFamily}"`;
+
+  try {
+    if (!document.fonts.check(fontSpec)) {
+      await document.fonts.load(fontSpec);
+    }
+    return true;
+  } catch {
+    try {
+      await document.fonts.load(`16px "${fontFamily}"`);
+      return true;
+    } catch (e) {
+      console.warn(`Could not load font: ${fontFamily}`, e);
+      return false;
+    }
+  }
+}
+

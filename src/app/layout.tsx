@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
+import FontPreloader from '@/components/FontPreloader';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -28,11 +29,14 @@ export default function RootLayout({
 
         {/* ── Group 2: Elegant / Serif · Handwriting / Script · Decorative / Display ── */}
         <link
-          href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Merriweather:wght@400;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Libre+Baskerville:wght@400;700&family=Crimson+Text:wght@400;600;700&family=Spectral:wght@400;500;600;700&family=Bodoni+Moda:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Fraunces:wght@400;500;600;700&family=Cardo:wght@400;700&family=Great+Vibes&family=Dancing+Script:wght@400;500;600;700&family=Sacramento&family=Allura&family=Alex+Brush&family=Pinyon+Script&family=Satisfy&family=Parisienne&family=Tangerine:wght@400;700&family=Kaushan+Script&family=Mr+Dafoe&family=Hurricane&family=Italianno&family=Cinzel:wght@400;500;600;700;800;900&family=Bebas+Neue&family=Oswald:wght@400;500;600;700&family=Abril+Fatface&family=Lobster&family=Pacifico&family=Permanent+Marker&family=Alfa+Slab+One&family=Black+Ops+One&family=Exo+2:wght@400;500;600;700&family=Orbitron:wght@400;500;600;700&family=Righteous&family=Russo+One&family=Teko:wght@400;500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Merriweather:wght@400;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Libre+Baskerville:wght@400;700&family=Crimson+Text:wght@400;600;700&family=Spectral:wght@400;500;600;700&family=Bodoni+Moda:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Fraunces:wght@400;500;600;700&family=Cardo:wght@400;700&family=Lancelot&family=Great+Vibes&family=Dancing+Script:wght@400;500;600;700&family=Caveat:wght@400;600;700&family=Sacramento&family=Allura&family=Alex+Brush&family=Pinyon+Script&family=Satisfy&family=Parisienne&family=Tangerine:wght@400;700&family=Kaushan+Script&family=Marck+Script&family=Mr+Dafoe&family=Hurricane&family=Italianno&family=Cinzel:wght@400;500;600;700&family=Bebas+Neue&family=Oswald:wght@400;500;600;700&family=Abril+Fatface&family=Lobster&family=Pacifico&family=Permanent+Marker&family=Alfa+Slab+One&family=Black+Ops+One&family=Exo+2:wght@400;500;600;700&family=Orbitron:wght@400;500;600;700&family=Righteous&family=Russo+One&family=Teko:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body className={inter.className}>{children}</body>
+      <body className={inter.className}>
+        <FontPreloader />
+        {children}
+      </body>
     </html>
   );
 }
